@@ -6,6 +6,7 @@
     @csrf @if($fila->exists) @method('PUT') @endif
     <h1 class="text-xl font-bold">{{ $fila->exists ? 'Editar' : 'Nuevo' }}: {{ $def['singular'] }}</h1>
     <p class="text-sm text-gray-500">{{ $def['titulo'] }}</p>
+    @if($fila->exists && isset($def['enlace'])) @php [$et, $eu] = $def['enlace']($fila); @endphp <a href="{{ $eu }}" class="btn btn-sec">{{ $et }}</a> @endif
     <div class="card space-y-3">
         @foreach($def['campos'] as $n => $c)
             @php [$l, $t] = $c; $req = !empty($c[3]); $v = old($n, $fila->$n instanceof \DateTimeInterface ? $fila->$n->format('Y-m-d') : $fila->$n); @endphp

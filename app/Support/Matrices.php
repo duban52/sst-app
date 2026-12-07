@@ -15,7 +15,7 @@ use App\Models\RequisitoLegal;
  */
 class Matrices
 {
-    public const TIPOS = ['peligros', 'legal', 'plan', 'acciones', 'brigada', 'comites', 'contratistas', 'vigilancia', 'psicosocial'];
+    public const TIPOS = ['peligros', 'legal', 'plan', 'acciones', 'brigada', 'comites', 'contratistas', 'vigilancia', 'psicosocial', 'auditorias'];
 
     private const SN = ['Si' => 'Sí', 'No' => 'No'];
 
@@ -315,6 +315,34 @@ class Matrices
                 ['Última aplicación', $x->first()?->fecha->format('d/m/Y') ?? 'Ninguna', $x->first() ? 'cobertura '.$x->first()->cobertura().'%' : 'Res. 2764 de 2022'],
                 ['Próxima aplicación', $x->first()?->proxima?->format('d/m/Y') ?? '—', $x->first()?->proxima?->isPast() ? 'vencida' : ''],
             ],
+        ];
+    }
+
+    private static function auditorias(): array
+    {
+        $detalle = fn ($a) => 'Auditoría del '.$a->fecha->format('d/m/Y');
+
+        return [
+            'modelo' => \App\Models\Auditoria::class, 'titulo' => 'Auditoría interna del SG-SST', 'singular' => 'auditoría', 'codigo' => 'FT-SST-AUD', 'por_anio' => true,
+            'ayuda' => 'Una vez al año como mínimo, planificada con el COPASST o el vigía y hecha por alguien competente e independiente de lo auditado (Decreto 1072, 2.2.4.6.29 y 2.2.4.6.30). Cada hallazgo se registra como acción desde la auditoría.',
+            'campos' => [
+                'anio' => ['Año', 'number', null, true], 'fecha' => ['Fecha', 'date', null, true], 'auditor' => ['Auditor', 'text', null, true],
+                'competencia' => ['Formación o licencia del auditor', 'text'], 'copasst' => ['Se planificó con el COPASST o vigía', 'bool'],
+                'alcance' => ['Alcance y criterios auditados', 'textarea', null, true], 'hallazgos' => ['Hallazgos (no conformidades y observaciones)', 'textarea'],
+                'conclusiones' => ['Conclusiones', 'textarea'], 'informe_path' => ['Informe de auditoría (PDF)', 'archivo'],
+            ],
+            'columnas' => [
+                'Fecha' => fn ($a) => $a->fecha, 'Auditor' => fn ($a) => $a->auditor, 'Competencia' => fn ($a) => $a->competencia,
+                'Con COPASST' => fn ($a) => $a->copasst ? 'Sí' : 'No', 'Alcance' => fn ($a) => $a->alcance, 'Hallazgos' => fn ($a) => $a->hallazgos,
+                'Conclusiones' => fn ($a) => $a->conclusiones,
+                'Acciones abiertas' => fn ($a) => Accion::where('origen', 'auditoria')->where('origen_detalle', $detalle($a))->where('estado', 'abierta')->count(),
+            ],
+            'tarjeta' => fn ($a) => [$detalle($a), "{$a->auditor} · ".($a->copasst ? 'planificada con el COPASST' : 'sin participación del COPASST'),
+                $a->informe_path ? 'Con informe' : 'Sin informe', $a->informe_path && $a->copasst ? 'green' : 'amber'],
+            'enlace' => fn ($a) => ['+ Registrar un hallazgo como acción', route('matrices.create', ['acciones', 'origen' => 'auditoria', 'origen_detalle' => $detalle($a)])],
+            'consulta' => fn ($q) => $q->orderByDesc('fecha')->get(),
+            'resumen' => fn ($x) => [['Auditorías', $x->count(), $x->isEmpty() ? 'obligatoria una al año' : ''],
+                ['Acciones abiertas de auditoría', Accion::where('origen', 'auditoria')->where('estado', 'abierta')->count(), '']],
         ];
     }
 

@@ -95,6 +95,18 @@
             <div class="card"><p class="text-xs text-gray-500">Trabajos en ejecución</p><p class="text-2xl font-bold">{{ $abiertos }}</p></div>
         </div>
 
+        @isset($indicadores)
+            <a href="{{ route('indicadores.index') }}" class="card block hover:ring-2 hover:ring-marca-600">
+                <h2 class="mb-2 font-semibold">Indicadores del SG-SST · {{ \App\Support\Indicadores::MESES[now()->month] }} {{ now()->year }}</h2>
+                <div class="grid grid-cols-2 gap-2 md:grid-cols-3">
+                    @foreach(\App\Support\Indicadores::NOMBRES as $k => [$nombre])
+                        <div><p class="text-xs text-gray-500">{{ $nombre }}</p><p class="text-lg font-bold">{{ number_format($indicadores[$k], 2, ',', '.') }}</p></div>
+                    @endforeach
+                </div>
+                <p class="mt-2 text-sm text-marca-600">Ver tendencia →</p>
+            </a>
+        @endisset
+
         @if($noAptosHoy->isNotEmpty())
             <section class="card">
                 <h2 class="mb-2 font-semibold text-red-800">Vehículos que no deben operar hoy</h2>

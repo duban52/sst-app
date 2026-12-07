@@ -15,6 +15,12 @@ class SistemaController extends Controller
 {
     public function __invoke()
     {
+        return view('sistema', ['tarjetas' => self::tarjetas()]);
+    }
+
+    /** [título, url, valor, nota] de cada componente; también son los insumos de la revisión por la dirección. */
+    public static function tarjetas(): array
+    {
         $eval = Autoevaluacion::orderByDesc('anio')->orderByDesc('id')->first();
         $plan = Actividad::where('anio', now()->year)->where('estado', '!=', 'cancelada')->where('mes', '<=', now()->month)->get();
         $caps = Registro::where('clave', 'capacitacion')->whereYear('created_at', now()->year)->with('firmas')->get();
@@ -25,6 +31,7 @@ class SistemaController extends Controller
         $acciones = Accion::where('estado', 'abierta')->get();
 
         $tarjetas = [
+            ['Indicadores de la Res. 0312', route('indicadores.index'), 'Mes a mes', 'Frecuencia, severidad, mortalidad, enfermedad laboral y ausentismo'],
             ['Estándares mínimos 0312', route('estandares.index'), $eval ? number_format($eval->puntaje, 1, ',', '.').'%' : 'Sin evaluar',
                 $eval ? "{$eval->anio} · {$eval->valoracion()[0]}".($eval->estado === 'en_curso' ? ' (en curso)' : '') : 'Empieza la autoevaluación del año'],
             ['Plan anual de trabajo', route('matrices.index', 'plan'), $plan->count() ? round(100 * $plan->where('estado', 'ejecutada')->count() / $plan->count()).'%' : '—',
@@ -62,6 +69,13 @@ class SistemaController extends Controller
                 $casos->filter(fn ($c) => $c->proximo_control?->isPast())->count().' controles vencidos'];
         }
 
-        return view('sistema', compact('tarjetas'));
+        $auditoria = \App\Models\Auditoria::latest('fecha')->first();
+        $tarjetas[] = ['Auditoría interna', route('matrices.index', ['auditorias', 'anio' => now()->year]), $auditoria ? $auditoria->fecha->format('d/m/Y') : 'Sin auditar',
+            $auditoria?->anio == now()->year ? 'Auditoría del año hecha' : 'Falta la auditoría de '.now()->year];
+        $revision = Registro::where('clave', 'revision_direccion')->latest()->first();
+        $tarjetas[] = ['Revisión por la dirección', route('revision.index'), $revision ? $revision->created_at->format('d/m/Y') : 'Sin revisión',
+            $revision?->created_at->year == now()->year ? 'Revisión del año hecha' : 'Falta la revisión de '.now()->year];
+
+        return $tarjetas;
     }
 }

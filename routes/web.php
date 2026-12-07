@@ -5,7 +5,9 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AutoevaluacionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentoController;
+use App\Http\Controllers\IndicadorController;
 use App\Http\Controllers\MatrizController;
+use App\Http\Controllers\RevisionController;
 use App\Http\Controllers\SistemaController;
 use App\Http\Controllers\EmpresaController;
 use App\Http\Controllers\EventoController;
@@ -67,6 +69,10 @@ Route::middleware('auth')->group(function () {
         // Sistema de gestión (fase 3): admin_sst gestiona; gerencia y auditor consultan.
         Route::middleware('rol:admin_sst,gerencia,auditor')->group(function () {
             Route::get('sistema', SistemaController::class)->name('sistema');
+            Route::get('indicadores', [IndicadorController::class, 'index'])->name('indicadores.index');
+            Route::get('indicadores/exportar/{formato}', [IndicadorController::class, 'exportar'])->name('indicadores.exportar');
+            Route::get('revision-direccion', [RevisionController::class, 'index'])->name('revision.index');
+            Route::get('revision-direccion/exportar/{formato}', [RevisionController::class, 'exportar'])->name('revision.exportar');
             Route::get('estandares', [AutoevaluacionController::class, 'index'])->name('estandares.index');
             Route::get('estandares/{autoevaluacion}', [AutoevaluacionController::class, 'show'])->name('estandares.show');
             Route::get('estandares/{autoevaluacion}/exportar/{formato}', [AutoevaluacionController::class, 'exportar'])->name('estandares.exportar');
@@ -79,6 +85,7 @@ Route::middleware('auth')->group(function () {
         });
         Route::middleware('rol:admin_sst')->group(function () {
             Route::post('estandares', [AutoevaluacionController::class, 'store'])->name('estandares.store');
+            Route::post('indicadores/recalcular', [IndicadorController::class, 'recalcular'])->name('indicadores.recalcular');
             Route::put('estandares/{autoevaluacion}', [AutoevaluacionController::class, 'update'])->name('estandares.update');
             Route::post('estandares/{autoevaluacion}/cerrar', [AutoevaluacionController::class, 'cerrar'])->name('estandares.cerrar');
             Route::get('matriz/{tipo}/nuevo', [MatrizController::class, 'create'])->name('matrices.create');

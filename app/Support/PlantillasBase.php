@@ -35,6 +35,7 @@ class PlantillasBase
             'capacitacion' => ['Registro de capacitación y asistencia', 'FT-SST-CAP-01', self::capacitacion()],
             'acta_comite' => ['Acta de reunión de comité', 'FT-SST-ACT-01', self::actaComite()],
             'simulacro' => ['Registro y evaluación de simulacro', 'FT-SST-SIM-01', self::simulacro()],
+            'revision_direccion' => ['Acta de revisión por la alta dirección', 'FT-SST-REV-01', self::revisionDireccion()],
             'insp_caidas' => ['Inspección de equipos de protección contra caídas', 'FT-SST-INS-01', self::inspCaidas()],
             'insp_emergencias' => ['Inspección de botiquín, extintor y camilla', 'FT-SST-INS-02', self::inspEmergencias()],
         ];
@@ -475,6 +476,38 @@ class PlantillasBase
             ]],
             ['titulo' => 'Secretaría', 'campos' => [
                 ['id' => 'secretario', 'label' => 'Secretario del comité', 'tipo' => 'persona', 'rol_firma' => 'Secretario', 'requerido' => true],
+            ]],
+        ]];
+    }
+
+    /**
+     * Revisión anual por la alta dirección (Decreto 1072, 2.2.4.6.31). Los insumos (indicadores, estándares, plan, auditoría,
+     * acciones) los arma el sistema en Revisión por la dirección; aquí queda lo que la gerencia concluye y decide. Firma el representante legal.
+     */
+    public static function revisionDireccion(): array
+    {
+        $r = fn ($id, $label) => ['id' => $id, 'label' => $label, 'tipo' => 'textarea', 'memoria' => false];
+
+        return ['flujo' => 'firmas', 'secciones' => [
+            ['titulo' => 'Revisión', 'campos' => [
+                ['id' => 'periodo', 'label' => 'Período revisado', 'tipo' => 'text', 'requerido' => true, 'memoria' => false],
+                ['id' => 'fecha', 'label' => 'Fecha', 'tipo' => 'date', 'requerido' => true, 'hoy' => true],
+                ['id' => 'participantes', 'label' => 'Participantes (cada uno firma)', 'tipo' => 'trabajadores', 'rol_firma' => 'Participante', 'requerido' => false],
+            ]],
+            ['titulo' => 'Lo que se revisó (Decreto 1072, 2.2.4.6.31)', 'campos' => [
+                $r('estrategias', 'Cumplimiento del plan de trabajo anual y si las estrategias lograron los objetivos y metas'),
+                $r('recursos', 'Suficiencia de los recursos (financieros, técnicos y de personal)'),
+                $r('indicadores', 'Resultados de los indicadores y de la autoevaluación de estándares mínimos'),
+                $r('auditoria', 'Resultados de la auditoría y de las acciones correctivas, preventivas y de mejora'),
+                $r('eventos', 'Accidentes, enfermedades laborales, ausentismo y resultados de la investigación'),
+                $r('cambios', 'Cambios internos o externos (legales, procesos, personal) que afectan el SG-SST'),
+                $r('participacion', 'Participación de los trabajadores y del COPASST o vigía, y comunicación del sistema'),
+            ]],
+            ['titulo' => 'Decisiones', 'campos' => [
+                ['id' => 'conclusiones', 'label' => 'Conclusiones sobre la eficacia del SG-SST', 'tipo' => 'textarea', 'requerido' => true, 'memoria' => false],
+                ['id' => 'decisiones', 'label' => 'Decisiones y cambios a la política, objetivos o recursos (qué, quién, cuándo)', 'tipo' => 'textarea', 'requerido' => true, 'memoria' => false],
+                ['id' => 'comunicado', 'label' => '¿Se comunicarán los resultados al COPASST o vigía y al responsable del SG-SST?', 'tipo' => 'select', 'opciones' => self::SINO, 'requerido' => true, 'memoria' => false],
+                ['id' => 'gerente', 'label' => 'Representante legal o gerente', 'tipo' => 'persona', 'rol_firma' => 'Representante legal', 'requerido' => true],
             ]],
         ]];
     }

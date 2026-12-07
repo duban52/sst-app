@@ -26,10 +26,7 @@ class AusentismoController extends Controller
         $permisos = Registro::where('clave', 'permiso')->where('estado', 'aprobado')->where('created_at', '>=', $inicio->copy()->subMonths(2))->get()
             ->filter(fn ($r) => Carbon::parse($r->valor('desde') ?? $r->valor('fecha_permiso'))->between($inicio, $fin));
 
-        // ponytail: días programados = trabajadores activos × días de lunes a sábado del mes; si la empresa
-        // necesita turnos o festivos exactos, se reemplaza por una programación real.
-        $diasHabiles = collect(range(0, $fin->day - 1))->filter(fn ($d) => ! $inicio->copy()->addDays($d)->isSunday())->count();
-        $programados = Trabajador::where('activo', true)->count() * $diasHabiles;
+        $programados = Trabajador::where('activo', true)->count() * \App\Support\Indicadores::diasHabiles($inicio);
 
         return view('ausentismo.index', [
             'mes' => $inicio, 'incapacidades' => $incapacidades, 'diasPorOrigen' => $diasPorOrigen, 'diasMedicos' => $diasMedicos,

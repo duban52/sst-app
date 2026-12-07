@@ -478,4 +478,45 @@ class SstTest extends TestCase
         $this->assertNotNull($a->fresh()->informe_path);
         $this->actingAs($ger)->get(route('sistema'))->assertOk()->assertSee('Riesgo psicosocial')->assertDontSee('Vigilancia epidemiológica');
     }
+    public function test_gerencia_ve_los_indicadores_0312_calculados_solos_y_la_revision(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-06-15 09:00'));
+        [$empresa, $admin, $t] = $this->escenario('admin_sst');
+        $ger = User::create(['empresa_id' => $empresa->id, 'name' => 'Gerente', 'email' => 'g@x.test', 'rol' => 'gerencia', 'password' => 'Clave.12345']);
+        $evento = new \App\Models\Evento(['tipo' => 'accidente', 'ocurrido_at' => '2026-05-10 10:00', 'trabajador_id' => $t->id, 'lugar' => 'Calle', 'descripcion' => 'Golpe', 'reportado_por' => $admin->id]);
+        $evento->forceFill(['empresa_id' => $empresa->id])->save();
+        foreach ([['accidente_trabajo', '2026-05-10', '2026-05-14'], ['enfermedad_general', '2026-05-20', '2026-05-21'], ['licencia_maternidad', '2026-05-01', '2026-05-31']] as [$origen, $desde, $hasta]) {
+            (new Incapacidad(['trabajador_id' => $t->id, 'origen' => $origen, 'desde' => $desde, 'hasta' => $hasta, 'dias' => 1, 'registrado_por' => $admin->id]))
+                ->forceFill(['empresa_id' => $empresa->id])->save();
+        }
+
+        $this->actingAs($ger)->get(route('inicio'))->assertOk()->assertSee('Indicadores del SG-SST');
+        $this->actingAs($ger)->get(route('indicadores.index'))->assertOk()->assertSee('Frecuencia de accidentalidad');
+        // Mayo ya cerró: quedó guardado. Junio (en curso) se calcula sin guardar.
+        $this->assertSame(5, \App\Models\Indicador::count());
+        $mayo = \App\Models\Indicador::where('mes', 5)->sole();
+        $this->assertSame([5, 1, 1, 5, 7, 26], [$mayo->mes, $mayo->trabajadores, $mayo->accidentes, $mayo->dias_perdidos, $mayo->dias_ausencia, $mayo->dias_programados]);
+        $v = \App\Support\Indicadores::valores(collect([5 => $mayo]));
+        $this->assertSame([100.0, 500.0, 0.0, 26.92], [$v['frecuencia'], $v['severidad'], $v['mortalidad'], $v['ausentismo']]);
+
+        // El comando mensual guarda el mes anterior de cada empresa; recalcular toma datos registrados tarde.
+        $evento->update(['dias_cargados' => 300]);
+        $this->artisan('sst:indicadores')->assertSuccessful();
+        $this->assertSame(305, $mayo->fresh()->dias_perdidos);
+        $this->actingAs($ger)->post(route('indicadores.recalcular'), ['anio' => 2026, 'mes' => 5])->assertForbidden();
+        $this->actingAs($admin)->post(route('indicadores.recalcular'), ['anio' => 2026, 'mes' => 6])->assertStatus(422);
+        foreach (['excel', 'pdf'] as $formato) {
+            $this->actingAs($ger)->get(route('indicadores.exportar', $formato))->assertOk();
+            $this->actingAs($ger)->get(route('revision.exportar', $formato))->assertOk();
+        }
+
+        // Auditoría con hallazgo como acción, y revisión por la dirección que firma la gerencia.
+        $this->actingAs($admin)->post(route('matrices.store', 'auditorias'), ['anio' => 2026, 'fecha' => '2026-06-01', 'auditor' => 'Auditor', 'alcance' => 'Res. 0312', 'copasst' => 1])
+            ->assertSessionHasNoErrors();
+        $this->actingAs($admin)->get(route('matrices.edit', ['auditorias', \App\Models\Auditoria::sole()->id]))->assertSee('Registrar un hallazgo como acción');
+        $this->actingAs($ger)->get(route('revision.index'))->assertOk()->assertSee('Auditoría interna')->assertSee('Registrar el acta');
+        $this->actingAs($ger)->get(route('registros.create', 'revision_direccion'))->assertOk();
+        $op = User::create(['empresa_id' => $empresa->id, 'name' => 'Op', 'email' => 'o@x.test', 'rol' => 'operativo', 'password' => 'Clave.12345']);
+        $this->actingAs($op)->get(route('indicadores.index'))->assertForbidden();
+    }
 }

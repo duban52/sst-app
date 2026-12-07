@@ -64,6 +64,10 @@ class DashboardController extends Controller
             ];
         }
 
+        if ($user->esRol('gerencia', 'admin_sst', 'auditor') && ($meses = \App\Support\Indicadores::anio(\App\Support\Tenant::id(), now()->year))->isNotEmpty()) {
+            $datos['indicadores'] = \App\Support\Indicadores::valores($meses);
+        }
+
         return view('inicio', $datos);
     }
 }

@@ -20,6 +20,11 @@ FURAT en 2 días hábiles, investigación en 15 días con equipo investigador (R
 ocupacionales (Res. 1843 de 2025) con restricciones cifradas; brigada y simulacros; COPASST, vigía y comité de convivencia con
 actas firmadas y quejas confidenciales que solo ve el comité; contratistas con vencimientos; acciones desde inspecciones.
 
+Fase 5: seguimiento de la gerencia. Los 6 indicadores mínimos de la Res. 0312 (art. 30) se calculan solos con los eventos,
+incapacidades y trabajadores registrados, con su tendencia mes a mes (el día 1 queda guardado el mes que cerró:
+`php artisan sst:indicadores`); auditoría interna anual con sus hallazgos como acciones; y revisión por la dirección con los
+insumos armados por el sistema y el acta que firma el representante legal. Todo se exporta a Excel y PDF.
+
 Stack: Laravel 13, PHP 8.3+, MySQL 8, Tailwind 4 + Alpine (Vite).
 
 ## Desarrollo (Laragon)

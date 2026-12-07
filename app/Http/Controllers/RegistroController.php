@@ -32,10 +32,11 @@ class RegistroController extends Controller
         'capacitaciones' => 'Capacitaciones',
         'actas' => 'Actas de comités',
         'simulacros' => 'Simulacros',
+        'revisiones' => 'Revisiones por la dirección',
     ];
 
     /** Qué claves de formato entran en cada listado (patrón LIKE). */
-    public const CLAVES = ['preop' => 'preop_%', 'ats' => 'ats', 'alturas' => 'alturas', 'inspecciones' => 'insp_%', 'epp' => 'epp', 'permisos' => 'permiso', 'capacitaciones' => 'capacitacion', 'actas' => 'acta_comite', 'simulacros' => 'simulacro'];
+    public const CLAVES = ['preop' => 'preop_%', 'ats' => 'ats', 'alturas' => 'alturas', 'inspecciones' => 'insp_%', 'epp' => 'epp', 'permisos' => 'permiso', 'capacitaciones' => 'capacitacion', 'actas' => 'acta_comite', 'simulacros' => 'simulacro', 'revisiones' => 'revision_direccion'];
 
     public function index(Request $request, string $lista)
     {

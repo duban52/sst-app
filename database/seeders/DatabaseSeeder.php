@@ -103,6 +103,17 @@ class DatabaseSeeder extends Seeder
             'conclusiones' => 'Intervenir carga de trabajo y control sobre el trabajo en el personal operativo.']);
         $psico->calcularProxima();
         $psico->forceFill(['empresa_id' => $empresa->id])->save();
+        // Fase 5: un accidente con incapacidad, ausentismo de enfermedad general y la auditoría del año, para ver los indicadores.
+        $admin = User::where('email', 'admin@sst.test')->first();
+        $hace = now()->subMonthNoOverflow()->startOfMonth()->addDays(9);
+        $crear(\App\Models\Evento::class, ['tipo' => 'accidente', 'ocurrido_at' => $hace->copy()->setTime(10, 30), 'trabajador_id' => $t[4]->id, 'lugar' => 'Poste calle 10 (ficticio)',
+            'descripcion' => 'Golpe en la mano con herramienta al empalmar fibra.', 'lesion' => 'Contusión', 'parte_cuerpo' => 'Mano', 'dias_incapacidad' => 4,
+            'reportado_por' => $admin->id, 'estado' => 'reportado']);
+        $crear(\App\Models\Incapacidad::class, ['trabajador_id' => $t[4]->id, 'origen' => 'accidente_trabajo', 'desde' => $hace, 'hasta' => $hace->copy()->addDays(3), 'dias' => 4, 'registrado_por' => $admin->id]);
+        $crear(\App\Models\Incapacidad::class, ['trabajador_id' => $t[5]->id, 'origen' => 'enfermedad_general', 'desde' => now()->startOfMonth(), 'hasta' => now()->startOfMonth()->addDays(1), 'dias' => 2, 'registrado_por' => $admin->id]);
+        $crear(\App\Models\Auditoria::class, ['anio' => now()->year, 'fecha' => now()->subMonths(2), 'auditor' => 'Auditor externo (ficticio)', 'competencia' => 'Especialista en SST con licencia vigente',
+            'copasst' => true, 'alcance' => 'Estándares mínimos de la Res. 0312 y requisitos del Decreto 1072.', 'hallazgos' => 'Falta evidencia de la rendición de cuentas.',
+            'conclusiones' => 'El sistema se mantiene; cerrar las acciones abiertas.']);
         session()->forget('empresa_id');
     }
 }

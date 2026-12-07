@@ -24,7 +24,7 @@
     @endphp
     <meta name="sst-precarga" content="{{ $precarga->values()->toJson() }}">
 @endif
-<header class="no-print sticky top-0 z-30 bg-marca-600 text-white shadow">
+<header class="no-print sticky top-0 z-40 bg-marca-600 text-white shadow">
     <div class="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
         <a href="{{ route('inicio') }}" class="flex items-center gap-2 font-bold">
             <img src="/icono.svg" class="h-7 w-7 rounded bg-white p-0.5" alt="">
@@ -35,11 +35,12 @@
                 {{ \Illuminate\Support\Str::of($u->name)->explode(' ')->first() }} ▾
             </button>
             <nav x-show="abierto" x-cloak @click.outside="abierto = false"
-                 class="absolute right-4 top-14 w-64 rounded-xl bg-white p-2 text-gray-800 shadow-xl ring-1 ring-gray-200">
+                 class="absolute right-4 top-14 max-h-[calc(100dvh-9rem)] w-64 overflow-y-auto overscroll-contain rounded-xl bg-white p-2 text-gray-800 shadow-xl ring-1 ring-gray-200">
                 <p class="px-3 py-1 text-xs text-gray-500">{{ \App\Models\User::ROLES[$u->rol] }}</p>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('perfil') }}">Mi perfil y firma</a>
                 @if($u->esRol('admin_sst', 'gerencia', 'auditor'))
                     <a class="block rounded-lg px-3 py-2 font-semibold hover:bg-gray-100" href="{{ route('sistema') }}">Sistema de gestión</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('indicadores.index') }}">Indicadores</a>
                 @endif
                 <a class="block rounded-lg px-3 py-2 font-semibold text-red-700 hover:bg-red-50" href="{{ route('eventos.create') }}">Reportar incidente o condición insegura</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('eventos.index') }}">Incidentes y accidentes</a>
