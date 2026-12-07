@@ -76,6 +76,17 @@ class SistemaController extends Controller
         $tarjetas[] = ['Revisión por la dirección', route('revision.index'), $revision ? $revision->created_at->format('d/m/Y') : 'Sin revisión',
             $revision?->created_at->year == now()->year ? 'Revisión del año hecha' : 'Falta la revisión de '.now()->year];
 
+        $resp = \App\Models\ResponsableSst::where('estado', 'activo')->with('trabajador')->first();
+        $tarjetas[] = ['Responsable del SG-SST', route('matrices.index', 'responsables'), $resp?->trabajador->nombre ?? 'Sin designar',
+            $resp ? 'Licencia vigente hasta '.$resp->licencia_vence->format('d/m/Y') : 'Res. 0312: licencia y curso de 50 horas'];
+        $tarjetas[] = ['Mantenimiento de vehículos', route('matrices.index', 'mantenimientos'), \App\Models\Mantenimiento::whereYear('fecha', now()->year)->count(), 'mantenimientos este año'];
+        foreach ([['Gestión del cambio', 'cambios', 'gestion_cambio'], ['Análisis de vulnerabilidad', 'emergencias', 'vulnerabilidad'],
+            ['Planes de rescate en alturas', 'rescate', 'plan_rescate'], ['Rendición de cuentas', 'rendicion', 'rendicion_cuentas'],
+            ['Perfil sociodemográfico', 'sociodemografica', 'sociodemografica']] as [$titulo, $lista, $clave]) {
+            $tarjetas[] = [$titulo, route('registros.index', $lista), Registro::where('clave', $clave)->count(), 'registros'];
+        }
+        $tarjetas[] = ['Bitácora', route('bitacora'), 'Auditoría de uso', 'Quién hizo qué y cuándo'];
+
         return $tarjetas;
     }
 }

@@ -25,6 +25,10 @@ incapacidades y trabajadores registrados, con su tendencia mes a mes (el día 1 
 `php artisan sst:indicadores`); auditoría interna anual con sus hallazgos como acciones; y revisión por la dirección con los
 insumos armados por el sistema y el acta que firma el representante legal. Todo se exporta a Excel y PDF.
 
+Cierre del análisis: autorización de tratamiento de datos en el primer ingreso (Ley 1581), responsable del SG-SST con licencia
+y curso de 50 horas (con alerta), mantenimiento de vehículos, gestión del cambio, análisis de vulnerabilidad, plan de rescate en
+alturas, rendición de cuentas, encuesta sociodemográfica con consolidado en Excel y bitácora consultable y exportable.
+
 Stack: Laravel 13, PHP 8.3+, MySQL 8, Tailwind 4 + Alpine (Vite).
 
 ## Desarrollo (Laragon)

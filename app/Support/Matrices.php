@@ -15,7 +15,7 @@ use App\Models\RequisitoLegal;
  */
 class Matrices
 {
-    public const TIPOS = ['peligros', 'legal', 'plan', 'acciones', 'brigada', 'comites', 'contratistas', 'vigilancia', 'psicosocial', 'auditorias'];
+    public const TIPOS = ['peligros', 'legal', 'plan', 'acciones', 'brigada', 'comites', 'contratistas', 'vigilancia', 'psicosocial', 'auditorias', 'responsables', 'mantenimientos'];
 
     private const SN = ['Si' => 'Sí', 'No' => 'No'];
 
@@ -343,6 +343,65 @@ class Matrices
             'consulta' => fn ($q) => $q->orderByDesc('fecha')->get(),
             'resumen' => fn ($x) => [['Auditorías', $x->count(), $x->isEmpty() ? 'obligatoria una al año' : ''],
                 ['Acciones abiertas de auditoría', Accion::where('origen', 'auditoria')->where('estado', 'abierta')->count(), '']],
+        ];
+    }
+
+    private static function responsables(): array
+    {
+        $formacion = \App\Models\ResponsableSst::FORMACION;
+
+        return [
+            'modelo' => \App\Models\ResponsableSst::class, 'titulo' => 'Responsable del SG-SST', 'singular' => 'responsable', 'codigo' => 'FT-SST-RSG',
+            'ayuda' => 'Quien diseña y ejecuta el SG-SST debe tener licencia en SST vigente y el curso virtual de 50 horas, con su actualización de 20 horas (Res. 0312, art. 3 a 16; Res. 4927 de 2016). Llega aviso por correo antes de cada vencimiento.',
+            'campos' => [
+                'trabajador_id' => ['Trabajador', 'trabajador', null, true], 'formacion' => ['Formación', 'select', $formacion, true],
+                'licencia' => ['Número de licencia en SST', 'text', null, true], 'licencia_vence' => ['Licencia vigente hasta', 'date', null, true],
+                'curso_50h' => ['Curso de 50 horas: fecha de aprobación', 'date', null, true], 'actualizacion_vence' => ['Actualización de 20 horas vigente hasta', 'date'],
+                'designado' => ['Fecha de designación', 'date'], 'soporte_path' => ['Licencia y certificados (PDF)', 'archivo'],
+                'estado' => ['Estado', 'select', ['activo' => 'Vigente', 'inactivo' => 'Ya no es el responsable'], true],
+            ],
+            'columnas' => [
+                'Responsable' => fn ($r) => $r->trabajador->nombre, 'Formación' => fn ($r) => $formacion[$r->formacion], 'Licencia' => fn ($r) => $r->licencia,
+                'Licencia vence' => fn ($r) => $r->licencia_vence, 'Curso 50 horas' => fn ($r) => $r->curso_50h, 'Actualización vence' => fn ($r) => $r->actualizacion_vence,
+                'Designado' => fn ($r) => $r->designado, 'Estado' => fn ($r) => $r->estado === 'activo' ? 'Vigente' : 'Inactivo',
+            ],
+            'tarjeta' => function ($r) use ($formacion) {
+                $v = collect([$r->licencia_vence, $r->actualizacion_vence])->filter()->min();
+
+                return [$r->trabajador->nombre, $formacion[$r->formacion]." · licencia {$r->licencia}", $r->estado === 'inactivo' ? 'Inactivo' : ($v ? 'Vence '.$v->format('d/m/Y') : 'Sin fechas'),
+                    $r->estado === 'inactivo' ? 'gray' : self::color($v)];
+            },
+            'consulta' => fn ($q) => $q->with('trabajador')->orderBy('estado')->latest('designado')->get(),
+            'resumen' => fn ($x) => [['Responsable vigente', $x->firstWhere('estado', 'activo')?->trabajador->nombre ?? 'Sin designar', ''],
+                ['Licencia vence', $x->firstWhere('estado', 'activo')?->licencia_vence?->format('d/m/Y') ?? '—', '']],
+        ];
+    }
+
+    private static function mantenimientos(): array
+    {
+        $vehiculos = \App\Models\Vehiculo::orderBy('placa')->pluck('placa', 'id')->all();
+        $tipos = ['preventivo' => 'Preventivo', 'correctivo' => 'Correctivo'];
+
+        return [
+            'modelo' => \App\Models\Mantenimiento::class, 'titulo' => 'Mantenimiento de vehículos', 'singular' => 'mantenimiento', 'codigo' => 'FT-SST-MTO', 'por_anio' => true,
+            'ayuda' => 'Hoja de vida de mantenimiento de cada vehículo para el plan de seguridad vial (Res. 40595 de 2022). Las fallas de los preoperacionales se corrigen aquí.',
+            'campos' => [
+                'anio' => ['Año', 'number', null, true], 'vehiculo_id' => ['Vehículo', 'select', $vehiculos, true], 'fecha' => ['Fecha', 'date', null, true],
+                'tipo' => ['Tipo', 'select', $tipos, true], 'kilometraje' => ['Kilometraje', 'number'], 'taller' => ['Taller o responsable', 'text'],
+                'descripcion' => ['Trabajo realizado y repuestos', 'textarea', null, true], 'costo' => ['Costo', 'number'],
+                'proximo_km' => ['Próximo mantenimiento (km)', 'number'], 'proxima_fecha' => ['Próximo mantenimiento (fecha)', 'date'], 'soporte_path' => ['Factura u orden (PDF o foto)', 'archivo'],
+            ],
+            'columnas' => [
+                'Vehículo' => fn ($m) => $vehiculos[$m->vehiculo_id] ?? '—', 'Fecha' => fn ($m) => $m->fecha, 'Tipo' => fn ($m) => $tipos[$m->tipo], 'Kilometraje' => fn ($m) => $m->kilometraje,
+                'Taller' => fn ($m) => $m->taller, 'Trabajo' => fn ($m) => $m->descripcion, 'Costo' => fn ($m) => $m->costo,
+                'Próximo km' => fn ($m) => $m->proximo_km, 'Próxima fecha' => fn ($m) => $m->proxima_fecha,
+            ],
+            'pdf' => ['Vehículo', 'Fecha', 'Tipo', 'Kilometraje', 'Taller', 'Trabajo', 'Próxima fecha'],
+            'tarjeta' => fn ($m) => [($vehiculos[$m->vehiculo_id] ?? '—').' · '.$tipos[$m->tipo], $m->fecha->format('d/m/Y').' · '.\Illuminate\Support\Str::limit($m->descripcion, 70),
+                $m->proxima_fecha ? 'Próximo '.$m->proxima_fecha->format('d/m/Y') : 'Sin próximo', self::color($m->proxima_fecha)],
+            'consulta' => fn ($q) => $q->orderByDesc('fecha')->get(),
+            'resumen' => fn ($x) => [['Mantenimientos', $x->count(), ''], ['Correctivos', $x->where('tipo', 'correctivo')->count(), ''],
+                ['Costo', '$'.number_format($x->sum('costo'), 0, ',', '.'), '']],
         ];
     }
 

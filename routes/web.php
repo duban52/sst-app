@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AusentismoController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BitacoraController;
 use App\Http\Controllers\AutoevaluacionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentoController;
@@ -35,6 +36,8 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('salir', [AuthController::class, 'logout'])->name('logout');
+    Route::get('autorizacion-datos', [PerfilController::class, 'autorizacion'])->name('autorizacion');
+    Route::post('autorizacion-datos', [PerfilController::class, 'aceptarDatos']);
 
     Route::middleware('rol:superadmin')->group(function () {
         Route::resource('empresas', EmpresaController::class)->except(['show', 'destroy']);
@@ -69,6 +72,8 @@ Route::middleware('auth')->group(function () {
         // Sistema de gestión (fase 3): admin_sst gestiona; gerencia y auditor consultan.
         Route::middleware('rol:admin_sst,gerencia,auditor')->group(function () {
             Route::get('sistema', SistemaController::class)->name('sistema');
+            Route::get('bitacora', [BitacoraController::class, 'index'])->name('bitacora');
+            Route::get('bitacora/exportar/{formato}', [BitacoraController::class, 'exportar'])->name('bitacora.exportar');
             Route::get('indicadores', [IndicadorController::class, 'index'])->name('indicadores.index');
             Route::get('indicadores/exportar/{formato}', [IndicadorController::class, 'exportar'])->name('indicadores.exportar');
             Route::get('revision-direccion', [RevisionController::class, 'index'])->name('revision.index');

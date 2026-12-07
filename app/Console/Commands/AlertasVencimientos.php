@@ -34,6 +34,10 @@ class AlertasVencimientos extends Command
                     $items->push(...$this->aviso($v->$campo, $v->placa, $label, $v->conductor?->user));
                 }
             }
+            foreach (\App\Models\ResponsableSst::withoutGlobalScopes()->where('empresa_id', $empresa->id)->where('estado', 'activo')->with('trabajador.user')->get() as $r) {
+                $items->push(...$this->aviso($r->licencia_vence, $r->trabajador->nombre, 'Licencia en SST del responsable del SG-SST', $r->trabajador->user));
+                $items->push(...$this->aviso($r->actualizacion_vence, $r->trabajador->nombre, 'Actualización de 20 horas del curso SG-SST', $r->trabajador->user));
+            }
             if ($items->isEmpty()) {
                 continue;
             }

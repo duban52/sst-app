@@ -15,6 +15,21 @@ class PerfilController extends Controller
         return view('perfil', ['user' => $request->user(), 'yo' => $request->user()->trabajador]);
     }
 
+    /** Autorización de tratamiento de datos (Ley 1581 de 2012): se acepta una vez, en el primer ingreso. */
+    public function autorizacion(Request $request)
+    {
+        return view('auth.autorizacion', ['empresa' => $request->user()->empresa?->nombre ?? config('app.name')]);
+    }
+
+    public function aceptarDatos(Request $request)
+    {
+        $request->validate(['acepto' => 'accepted'], ['acepto.accepted' => 'Para usar la aplicación debes aceptar la autorización.']);
+        $request->user()->forceFill(['datos_aceptados_at' => now()])->save();
+        Bitacora::log('datos_autorizados', $request->user(), ['ip' => $request->ip(), 'agente' => substr((string) $request->userAgent(), 0, 200)]);
+
+        return redirect()->intended(route('inicio'));
+    }
+
     /** Firma registrada: se dibuja una vez y luego se usa con un toque. */
     public function firma(Request $request)
     {

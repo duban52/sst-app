@@ -33,6 +33,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'datos_aceptados_at' => 'datetime',
             'ultimo_acceso' => 'datetime',
             'password' => 'hashed',
             'activo' => 'boolean',

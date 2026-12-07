@@ -65,6 +65,7 @@
                 @if($u->esRol('admin_sst'))
                     <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('trabajadores.index') }}">Trabajadores y usuarios</a>
                     <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('plantillas.index') }}">Formatos</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('bitacora', $u->rol === 'superadmin' ? ['global' => 1] : []) }}">Bitácora</a>
                 @endif
                 @if($u->rol === 'superadmin')
                     <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('empresas.index') }}">Empresas</a>

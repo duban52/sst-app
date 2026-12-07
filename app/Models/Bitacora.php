@@ -15,6 +15,16 @@ class Bitacora extends Model
 
     protected $casts = ['detalle' => 'array'];
 
+    public function user()
+    {
+        return $this->belongsTo(User::class)->withTrashed();
+    }
+
+    public function empresa()
+    {
+        return $this->belongsTo(Empresa::class);
+    }
+
     public static function log(string $accion, ?Model $modelo = null, array $detalle = []): void
     {
         static::create([

@@ -36,6 +36,11 @@ class PlantillasBase
             'acta_comite' => ['Acta de reunión de comité', 'FT-SST-ACT-01', self::actaComite()],
             'simulacro' => ['Registro y evaluación de simulacro', 'FT-SST-SIM-01', self::simulacro()],
             'revision_direccion' => ['Acta de revisión por la alta dirección', 'FT-SST-REV-01', self::revisionDireccion()],
+            'sociodemografica' => ['Encuesta sociodemográfica y de condiciones de salud', 'FT-SST-SOC-01', self::sociodemografica()],
+            'gestion_cambio' => ['Gestión del cambio', 'FT-SST-GDC-01', self::gestionCambio()],
+            'vulnerabilidad' => ['Análisis de vulnerabilidad del plan de emergencias', 'FT-SST-VUL-01', self::vulnerabilidad()],
+            'plan_rescate' => ['Plan de rescate en alturas', 'FT-SST-RES-01', self::planRescate()],
+            'rendicion_cuentas' => ['Rendición de cuentas en SST', 'FT-SST-RDC-01', self::rendicionCuentas()],
             'insp_caidas' => ['Inspección de equipos de protección contra caídas', 'FT-SST-INS-01', self::inspCaidas()],
             'insp_emergencias' => ['Inspección de botiquín, extintor y camilla', 'FT-SST-INS-02', self::inspEmergencias()],
         ];
@@ -508,6 +513,136 @@ class PlantillasBase
                 ['id' => 'decisiones', 'label' => 'Decisiones y cambios a la política, objetivos o recursos (qué, quién, cuándo)', 'tipo' => 'textarea', 'requerido' => true, 'memoria' => false],
                 ['id' => 'comunicado', 'label' => '¿Se comunicarán los resultados al COPASST o vigía y al responsable del SG-SST?', 'tipo' => 'select', 'opciones' => self::SINO, 'requerido' => true, 'memoria' => false],
                 ['id' => 'gerente', 'label' => 'Representante legal o gerente', 'tipo' => 'persona', 'rol_firma' => 'Representante legal', 'requerido' => true],
+            ]],
+        ]];
+    }
+
+    /** Perfil sociodemográfico y autorreporte de condiciones de salud (Decreto 1072, 2.2.4.6.16; Res. 0312, ítem 3.1.1). Lo llena cada trabajador. */
+    public static function sociodemografica(): array
+    {
+        $s = fn ($id, $label, $opciones) => ['id' => $id, 'label' => $label, 'tipo' => 'select', 'opciones' => $opciones, 'requerido' => true, 'memoria' => false];
+
+        return ['flujo' => 'registro', 'secciones' => [
+            ['titulo' => 'Trabajador', 'ayuda' => 'Los datos se usan solo para el diagnóstico de condiciones de salud del SG-SST y se reportan de forma consolidada (Ley 1581 de 2012).', 'campos' => [
+                ['id' => 'trabajador', 'label' => 'Trabajador', 'tipo' => 'persona', 'requerido' => true, 'yo' => true, 'memoria' => false],
+                $s('edad', 'Edad', ['18 a 27 años', '28 a 37 años', '38 a 47 años', '48 años o más']),
+                $s('sexo', 'Sexo', ['Femenino', 'Masculino', 'Prefiero no decir']),
+                $s('estado_civil', 'Estado civil', ['Soltero(a)', 'Casado(a) o unión libre', 'Separado(a) o divorciado(a)', 'Viudo(a)']),
+                $s('escolaridad', 'Escolaridad', ['Primaria', 'Bachillerato', 'Técnico o tecnólogo', 'Universitario', 'Posgrado']),
+                $s('estrato', 'Estrato de la vivienda', ['1', '2', '3', '4', '5 o 6']),
+                $s('vivienda', 'Vivienda', ['Propia', 'Arrendada', 'Familiar']),
+                $s('personas_cargo', 'Personas a cargo', ['Ninguna', '1 a 2', '3 a 4', '5 o más']),
+                $s('cabeza_hogar', '¿Es cabeza de hogar?', self::SINO),
+                $s('antiguedad', 'Antigüedad en la empresa', ['Menos de 1 año', '1 a 5 años', '5 a 10 años', 'Más de 10 años']),
+                $s('contrato', 'Tipo de contrato', ['Término indefinido', 'Término fijo', 'Obra o labor', 'Aprendiz']),
+                $s('transporte', 'Medio de transporte al trabajo', ['Moto', 'Carro', 'Bicicleta', 'Transporte público', 'A pie']),
+            ]],
+            ['titulo' => 'Hábitos y salud', 'campos' => [
+                $s('fuma', '¿Fuma?', self::SINO), $s('alcohol', 'Consumo de alcohol', ['No consume', 'Ocasional', 'Semanal o más']),
+                $s('ejercicio', 'Actividad física de 30 minutos', ['Ninguna', '1 a 2 veces por semana', '3 o más veces por semana']),
+                $s('tiempo_libre', 'Uso principal del tiempo libre', ['Familia', 'Deporte', 'Estudio', 'Otro trabajo', 'Descanso']),
+                $s('enfermedad', '¿Tiene alguna enfermedad diagnosticada?', self::SINO),
+                $s('sintomas', '¿Ha sentido en el último año dolor de espalda, cuello, manos o articulaciones relacionado con el trabajo?', self::SINO),
+                $s('autoriza', 'Autorizo el uso de esta información para el SG-SST', ['Si']),
+            ]],
+        ]];
+    }
+
+    /** Gestión del cambio antes de implementar cambios internos o externos (Decreto 1072, 2.2.4.6.26). */
+    public static function gestionCambio(): array
+    {
+        return ['flujo' => 'firmas', 'secciones' => [
+            ['titulo' => 'Cambio', 'campos' => [
+                ['id' => 'tipo', 'label' => 'Tipo de cambio', 'tipo' => 'select', 'requerido' => true, 'memoria' => false, 'opciones' => [
+                    'Nuevo proceso o actividad', 'Cambio de instalaciones o sede', 'Equipos, herramientas o vehículos', 'Sustancias o materiales',
+                    'Cambio en la planta de personal', 'Cambio legal', 'Cambio en métodos de trabajo', 'Otro']],
+                ['id' => 'descripcion', 'label' => 'Descripción del cambio', 'tipo' => 'textarea', 'requerido' => true, 'memoria' => false],
+                ['id' => 'areas', 'label' => 'Procesos, áreas y trabajadores afectados', 'tipo' => 'textarea', 'requerido' => true, 'memoria' => false],
+                ['id' => 'fecha', 'label' => 'Fecha prevista de implementación', 'tipo' => 'date', 'requerido' => true, 'memoria' => false],
+            ]],
+            ['titulo' => 'Análisis del riesgo', 'campos' => [
+                ['id' => 'peligros', 'label' => 'Peligros nuevos o modificados', 'tipo' => 'textarea', 'requerido' => true, 'memoria' => false],
+                ['id' => 'controles', 'label' => 'Controles que se aplicarán antes de implementar', 'tipo' => 'textarea', 'requerido' => true, 'memoria' => false],
+                ['id' => 'legal', 'label' => 'Requisitos legales que aplican', 'tipo' => 'textarea', 'memoria' => false],
+                ['id' => 'matriz', 'label' => '¿Se debe actualizar la matriz de peligros?', 'tipo' => 'select', 'opciones' => self::SINO, 'requerido' => true, 'memoria' => false],
+                ['id' => 'capacitacion', 'label' => 'Capacitación o comunicación necesaria', 'tipo' => 'textarea', 'memoria' => false],
+                ['id' => 'recursos', 'label' => 'Recursos requeridos', 'tipo' => 'textarea', 'memoria' => false],
+            ]],
+            ['titulo' => 'Firmas', 'campos' => [
+                ['id' => 'solicita', 'label' => 'Quien solicita el cambio', 'tipo' => 'persona', 'rol_firma' => 'Solicita', 'requerido' => true],
+                ['id' => 'sst', 'label' => 'Responsable del SG-SST', 'tipo' => 'persona', 'rol_firma' => 'Revisa SST', 'requerido' => true],
+                ['id' => 'aprueba', 'label' => 'Quien aprueba (gerencia)', 'tipo' => 'persona', 'rol_firma' => 'Aprueba', 'requerido' => true],
+            ]],
+        ]];
+    }
+
+    /** Análisis de vulnerabilidad por amenaza, base del plan de prevención y respuesta ante emergencias (Decreto 1072, 2.2.4.6.25). */
+    public static function vulnerabilidad(): array
+    {
+        $prob = ['Posible', 'Probable', 'Inminente'];
+        $vul = ['Baja', 'Media', 'Alta'];
+        $amenaza = fn ($id, $label) => [
+            ['id' => $id, 'label' => "{$label}: probabilidad", 'tipo' => 'select', 'opciones' => $prob, 'requerido' => true, 'alertas' => ['Inminente']],
+            ['id' => "{$id}_v", 'label' => "{$label}: vulnerabilidad (personas, recursos, sistemas)", 'tipo' => 'select', 'opciones' => $vul, 'requerido' => true, 'alertas' => ['Alta']],
+        ];
+
+        return ['flujo' => 'firmas', 'secciones' => [
+            ['titulo' => 'Sede', 'campos' => [
+                ['id' => 'sede', 'label' => 'Sede analizada', 'tipo' => 'text', 'requerido' => true],
+                ['id' => 'fecha', 'label' => 'Fecha', 'tipo' => 'date', 'requerido' => true, 'hoy' => true],
+                ['id' => 'ocupantes', 'label' => 'Personas que ocupan la sede (trabajadores y visitantes)', 'tipo' => 'number', 'requerido' => true],
+            ]],
+            ['titulo' => 'Amenazas', 'ayuda' => 'Riesgo alto cuando la amenaza es probable o inminente y la vulnerabilidad es alta: priorícela en el plan.', 'campos' => array_merge(
+                $amenaza('sismo', 'Sismo'), $amenaza('incendio', 'Incendio'), $amenaza('electrico', 'Riesgo eléctrico'),
+                $amenaza('inundacion', 'Inundación'), $amenaza('transito', 'Accidente de tránsito'), $amenaza('orden_publico', 'Orden público o atraco'),
+                $amenaza('caida_altura', 'Caída de altura con rescate'),
+            )],
+            ['titulo' => 'Recursos y conclusión', 'campos' => [
+                ['id' => 'recursos', 'label' => 'Recursos disponibles (extintores, botiquines, camillas, alarma, rutas, punto de encuentro)', 'tipo' => 'textarea', 'requerido' => true],
+                ['id' => 'prioridades', 'label' => 'Amenazas prioritarias y medidas del plan', 'tipo' => 'textarea', 'requerido' => true, 'memoria' => false],
+                ['id' => 'elabora', 'label' => 'Elaboró', 'tipo' => 'persona', 'rol_firma' => 'Elaboró', 'requerido' => true],
+            ]],
+        ]];
+    }
+
+    /** Plan de rescate para trabajo en alturas, obligatorio antes de ejecutar la tarea (Res. 4272 de 2021). */
+    public static function planRescate(): array
+    {
+        return ['flujo' => 'firmas', 'secciones' => [
+            ['titulo' => 'Tarea', 'campos' => [
+                ['id' => 'tarea', 'label' => 'Tarea o tipo de trabajo', 'tipo' => 'text', 'requerido' => true],
+                ['id' => 'lugar', 'label' => 'Lugar o tipo de estructura (poste, torre, fachada, techo)', 'tipo' => 'text', 'requerido' => true],
+                ['id' => 'altura', 'label' => 'Altura máxima de trabajo (m)', 'tipo' => 'number', 'requerido' => true],
+                ['id' => 'fecha', 'label' => 'Fecha', 'tipo' => 'date', 'requerido' => true, 'hoy' => true],
+            ]],
+            ['titulo' => 'Rescate', 'campos' => [
+                ['id' => 'escenarios', 'label' => 'Escenarios posibles (trabajador suspendido, lesionado, inconsciente)', 'tipo' => 'textarea', 'requerido' => true],
+                ['id' => 'equipos', 'label' => 'Equipos de rescate disponibles', 'tipo' => 'multi', 'requerido' => true, 'opciones' => [
+                    'Kit de rescate con descendedor', 'Cuerda estática', 'Polea y bloqueador', 'Trípode o punto de anclaje', 'Camilla rígida',
+                    'Inmovilizadores', 'Botiquín', 'Radio o celular con señal', 'Escalera de rescate']],
+                ['id' => 'procedimiento', 'label' => 'Procedimiento paso a paso', 'tipo' => 'textarea', 'requerido' => true],
+                ['id' => 'tiempo', 'label' => 'Tiempo máximo para llegar al suspendido (minutos)', 'tipo' => 'number', 'requerido' => true],
+                ['id' => 'centro_medico', 'label' => 'Centro médico más cercano y teléfono de emergencia', 'tipo' => 'text', 'requerido' => true],
+                ['id' => 'rescatistas', 'label' => 'Rescatistas entrenados (firman)', 'tipo' => 'trabajadores', 'rol_firma' => 'Rescatista'],
+            ]],
+            ['titulo' => 'Aprobación', 'campos' => [
+                ['id' => 'coordinador', 'label' => 'Coordinador de trabajo en alturas', 'tipo' => 'persona', 'rol_firma' => 'Coordinador de alturas', 'requerido' => true],
+            ]],
+        ]];
+    }
+
+    /** Rendición de cuentas de quienes tienen responsabilidades en el SG-SST, al menos una vez al año (Decreto 1072, 2.2.4.6.8; Res. 0312, ítem 2.6.1). */
+    public static function rendicionCuentas(): array
+    {
+        return ['flujo' => 'firmas', 'secciones' => [
+            ['titulo' => 'Rendición', 'campos' => [
+                ['id' => 'periodo', 'label' => 'Período', 'tipo' => 'text', 'requerido' => true, 'memoria' => false],
+                ['id' => 'rinde', 'label' => 'Quien rinde cuentas', 'tipo' => 'persona', 'rol_firma' => 'Rinde cuentas', 'requerido' => true, 'memoria' => false],
+                ['id' => 'cargo', 'label' => 'Cargo y responsabilidades en SST', 'tipo' => 'textarea', 'requerido' => true, 'memoria' => false],
+                ['id' => 'logros', 'label' => 'Cumplimiento y logros', 'tipo' => 'textarea', 'requerido' => true, 'memoria' => false],
+                ['id' => 'pendientes', 'label' => 'Pendientes y dificultades', 'tipo' => 'textarea', 'memoria' => false],
+                ['id' => 'compromisos', 'label' => 'Compromisos para el siguiente período', 'tipo' => 'textarea', 'memoria' => false],
+                ['id' => 'recibe', 'label' => 'Ante quién rinde (jefe inmediato o gerencia)', 'tipo' => 'persona', 'rol_firma' => 'Recibe', 'requerido' => true],
             ]],
         ]];
     }

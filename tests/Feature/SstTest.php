@@ -519,4 +519,38 @@ class SstTest extends TestCase
         $op = User::create(['empresa_id' => $empresa->id, 'name' => 'Op', 'email' => 'o@x.test', 'rol' => 'operativo', 'password' => 'Clave.12345']);
         $this->actingAs($op)->get(route('indicadores.index'))->assertForbidden();
     }
+    public function test_requisitos_del_analisis_que_faltaban(): void
+    {
+        [$empresa, $admin, $t, $moto] = $this->escenario('admin_sst');
+
+        // Autorización de datos en el primer ingreso.
+        $nuevo = User::create(['empresa_id' => $empresa->id, 'name' => 'Nuevo', 'email' => 'n@x.test', 'rol' => 'operativo', 'password' => 'Clave.12345']);
+        $nuevo->forceFill(['datos_aceptados_at' => null])->save();
+        $this->actingAs($nuevo)->get(route('inicio'))->assertRedirect(route('autorizacion'));
+        $this->actingAs($nuevo)->post(route('autorizacion'))->assertSessionHasErrors('acepto');
+        $this->actingAs($nuevo)->post(route('autorizacion'), ['acepto' => '1'])->assertRedirect(route('inicio'));
+        $this->assertNotNull($nuevo->fresh()->datos_aceptados_at);
+
+        // Formatos nuevos disponibles para la empresa.
+        foreach (['sociodemografica', 'gestion_cambio', 'vulnerabilidad', 'plan_rescate', 'rendicion_cuentas'] as $clave) {
+            $this->actingAs($admin)->get(route('registros.create', $clave))->assertOk();
+        }
+        foreach (['sociodemografica', 'cambios', 'emergencias', 'rescate', 'rendicion'] as $lista) {
+            $this->actingAs($admin)->get(route('registros.index', $lista))->assertOk();
+        }
+        $this->actingAs($admin)->get(route('registros.exportar', ['sociodemografica', 'excel']))->assertOk();
+
+        // Responsable del SG-SST y mantenimiento de vehículos.
+        $this->actingAs($admin)->post(route('matrices.store', 'responsables'), ['trabajador_id' => $t->id, 'formacion' => 'profesional', 'licencia' => 'L-1',
+            'licencia_vence' => now()->addYear()->toDateString(), 'curso_50h' => now()->subYear()->toDateString(), 'estado' => 'activo'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post(route('matrices.store', 'mantenimientos'), ['anio' => now()->year, 'vehiculo_id' => $moto->id, 'fecha' => today()->toDateString(),
+            'tipo' => 'preventivo', 'descripcion' => 'Cambio de aceite'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->get(route('sistema'))->assertOk()->assertSee('Responsable del SG-SST')->assertSee('Ana');
+
+        // Bitácora: cada empresa ve solo la suya.
+        [, $otro] = $this->escenario('admin_sst', '2');
+        $this->actingAs($admin)->get(route('bitacora'))->assertOk()->assertSee('datos autorizados');
+        $this->actingAs($otro)->get(route('bitacora'))->assertOk()->assertDontSee('datos autorizados');
+        $this->actingAs($admin)->get(route('bitacora.exportar', 'pdf'))->assertOk();
+    }
 }

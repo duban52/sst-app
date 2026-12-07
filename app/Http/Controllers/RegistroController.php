@@ -33,10 +33,15 @@ class RegistroController extends Controller
         'actas' => 'Actas de comités',
         'simulacros' => 'Simulacros',
         'revisiones' => 'Revisiones por la dirección',
+        'sociodemografica' => 'Encuestas sociodemográficas',
+        'cambios' => 'Gestión del cambio',
+        'emergencias' => 'Análisis de vulnerabilidad',
+        'rescate' => 'Planes de rescate en alturas',
+        'rendicion' => 'Rendición de cuentas',
     ];
 
     /** Qué claves de formato entran en cada listado (patrón LIKE). */
-    public const CLAVES = ['preop' => 'preop_%', 'ats' => 'ats', 'alturas' => 'alturas', 'inspecciones' => 'insp_%', 'epp' => 'epp', 'permisos' => 'permiso', 'capacitaciones' => 'capacitacion', 'actas' => 'acta_comite', 'simulacros' => 'simulacro', 'revisiones' => 'revision_direccion'];
+    public const CLAVES = ['preop' => 'preop_%', 'ats' => 'ats', 'alturas' => 'alturas', 'inspecciones' => 'insp_%', 'epp' => 'epp', 'permisos' => 'permiso', 'capacitaciones' => 'capacitacion', 'actas' => 'acta_comite', 'simulacros' => 'simulacro', 'revisiones' => 'revision_direccion', 'sociodemografica' => 'sociodemografica', 'cambios' => 'gestion_cambio', 'emergencias' => 'vulnerabilidad', 'rescate' => 'plan_rescate', 'rendicion' => 'rendicion_cuentas'];
 
     public function index(Request $request, string $lista)
     {
@@ -302,9 +307,21 @@ class RegistroController extends Controller
                 ])->all(),
             ];
         }
+        // Perfil sociodemográfico: el reporte consolidado (cuántos y qué % por respuesta), que es lo que pide el diagnóstico de salud.
+        if ($lista === 'sociodemografica' && $registros->isNotEmpty()) {
+            $filas = [];
+            foreach (Formato::campos($registros->first()->definicion) as $c) {
+                if (($c['tipo'] ?? '') === 'select') {
+                    foreach ($registros->countBy(fn ($r) => $r->respuestas[$c['id']] ?? 'Sin respuesta') as $resp => $n) {
+                        $filas[] = [$c['label'], $resp, $n, round(100 * $n / $registros->count(), 1)];
+                    }
+                }
+            }
+            $hojas = ['Consolidado' => [['Pregunta', 'Respuesta', 'Personas', '%'], $filas]] + $hojas;
+        }
         // El PDF de un listado muy ancho solo lleva las columnas principales; el detalle completo va en Excel.
         if ($formato === 'pdf') {
-            $hojas = array_map(fn ($h) => [[...array_slice($h[0], 0, 6), 'Novedades', 'Firmas'],
+            $hojas = array_map(fn ($h) => count($h[0]) <= 8 ? $h : [[...array_slice($h[0], 0, 6), 'Novedades', 'Firmas'],
                 array_map(fn ($f) => [...array_slice($f, 0, 6), ...array_slice($f, -2)], $h[1])], $hojas);
         }
 

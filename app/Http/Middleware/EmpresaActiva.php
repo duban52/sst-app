@@ -19,6 +19,9 @@ class EmpresaActiva
 
             return redirect()->route('login')->withErrors(['email' => 'Tu cuenta está inactiva. Contacta al administrador.']);
         }
+        if (! $user->datos_aceptados_at) {
+            return redirect()->guest(route('autorizacion'));
+        }
         if (! Tenant::id()) {
             return $user->rol === 'superadmin'
                 ? redirect()->route('empresas.index')->with('info', 'Elige una empresa para trabajar.')

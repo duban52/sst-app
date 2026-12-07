@@ -17,6 +17,8 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $clave = env('SEED_PASSWORD', 'Demo.SST.2026');
+        // Usuarios demo con la autorización de datos ya aceptada (en producción cada persona la acepta al primer ingreso).
+        User::creating(fn ($u) => $u->datos_aceptados_at ??= now());
 
         User::create(['name' => 'Superadministrador', 'email' => 'super@sst.test', 'rol' => 'superadmin', 'password' => $clave]);
 
@@ -114,6 +116,11 @@ class DatabaseSeeder extends Seeder
         $crear(\App\Models\Auditoria::class, ['anio' => now()->year, 'fecha' => now()->subMonths(2), 'auditor' => 'Auditor externo (ficticio)', 'competencia' => 'Especialista en SST con licencia vigente',
             'copasst' => true, 'alcance' => 'Estándares mínimos de la Res. 0312 y requisitos del Decreto 1072.', 'hallazgos' => 'Falta evidencia de la rendición de cuentas.',
             'conclusiones' => 'El sistema se mantiene; cerrar las acciones abiertas.']);
+        $crear(\App\Models\ResponsableSst::class, ['trabajador_id' => $t[0]->id, 'formacion' => 'profesional', 'licencia' => 'LIC-0000-FICTICIA', 'licencia_vence' => now()->addYears(6),
+            'curso_50h' => now()->subYears(2), 'actualizacion_vence' => now()->addDays(25), 'designado' => now()->subYears(2), 'estado' => 'activo']);
+        $crear(\App\Models\Mantenimiento::class, ['anio' => now()->year, 'vehiculo_id' => Vehiculo::where('placa', 'JKL567')->value('id'), 'fecha' => now()->subMonth(), 'tipo' => 'preventivo',
+            'kilometraje' => 14500, 'taller' => 'Taller ficticio', 'descripcion' => 'Cambio de aceite y filtros, revisión de frenos.', 'costo' => 280000,
+            'proximo_km' => 19500, 'proxima_fecha' => now()->addMonths(5)]);
         session()->forget('empresa_id');
     }
 }
