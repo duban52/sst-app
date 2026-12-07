@@ -32,6 +32,7 @@ class PlantillasBase
             'alturas' => ['Permiso de trabajo seguro en alturas', 'FT-SST-034', self::alturas()],
             'permiso' => ['Solicitud de permiso', 'FT-SST-057', self::permiso()],
             'epp' => ['Entrega de elementos de protección personal', 'FT-SST-EPP-01', self::epp()],
+            'capacitacion' => ['Registro de capacitación y asistencia', 'FT-SST-CAP-01', self::capacitacion()],
             'insp_caidas' => ['Inspección de equipos de protección contra caídas', 'FT-SST-INS-01', self::inspCaidas()],
             'insp_emergencias' => ['Inspección de botiquín, extintor y camilla', 'FT-SST-INS-02', self::inspEmergencias()],
         ];
@@ -421,6 +422,32 @@ class PlantillasBase
             ]],
             ['titulo' => 'Quien entrega', 'campos' => [
                 ['id' => 'entrega', 'label' => 'Quien entrega', 'tipo' => 'persona', 'rol_firma' => 'Entrega', 'requerido' => true],
+            ]],
+        ]];
+    }
+
+    /** Capacitación, inducción o reinducción con asistencia firmada (Decreto 1072, 2.2.4.6.11; Res. 0312, ítems 1.2.1 a 1.2.3). */
+    public static function capacitacion(): array
+    {
+        return ['flujo' => 'firmas', 'secciones' => [
+            ['titulo' => 'Actividad', 'campos' => [
+                ['id' => 'tema', 'label' => 'Tema', 'tipo' => 'text', 'requerido' => true, 'memoria' => false],
+                ['id' => 'tipo', 'label' => 'Tipo', 'tipo' => 'select', 'requerido' => true, 'memoria' => false,
+                    'opciones' => ['Inducción', 'Reinducción', 'Capacitación', 'Entrenamiento', 'Simulacro', 'Charla de seguridad']],
+                ['id' => 'fecha', 'label' => 'Fecha', 'tipo' => 'date', 'requerido' => true, 'hoy' => true],
+                ['id' => 'duracion', 'label' => 'Duración (horas)', 'tipo' => 'number', 'requerido' => true, 'memoria' => false],
+                ['id' => 'lugar', 'label' => 'Lugar o modalidad', 'tipo' => 'text'],
+                ['id' => 'entidad', 'label' => 'Entidad que capacita (ARL, proveedor), si es externa', 'tipo' => 'text', 'memoria' => false],
+                ['id' => 'contenido', 'label' => 'Contenido y objetivos', 'tipo' => 'textarea', 'memoria' => false],
+                ['id' => 'programados', 'label' => 'Trabajadores programados', 'tipo' => 'number', 'requerido' => true, 'memoria' => false],
+            ]],
+            ['titulo' => 'Asistencia', 'campos' => [
+                ['id' => 'asistentes', 'label' => 'Asistentes (cada uno firma)', 'tipo' => 'trabajadores', 'rol_firma' => 'Asistente', 'memoria' => false],
+                ['id' => 'evaluacion', 'label' => '¿Se evaluó lo aprendido?', 'tipo' => 'select', 'opciones' => self::SINO, 'requerido' => true, 'memoria' => false],
+                ['id' => 'aprobados', 'label' => 'Asistentes que aprobaron la evaluación', 'tipo' => 'number', 'memoria' => false, 'si' => ['evaluacion', 'Si']],
+            ]],
+            ['titulo' => 'Responsable', 'campos' => [
+                ['id' => 'facilitador', 'label' => 'Facilitador o responsable', 'tipo' => 'persona', 'rol_firma' => 'Facilitador', 'requerido' => true],
             ]],
         ]];
     }

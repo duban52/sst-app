@@ -6,6 +6,7 @@
         <h1 class="text-xl font-bold">Vehículos</h1>
         @if(auth()->user()->esRol('admin_sst'))<a href="{{ route('vehiculos.create') }}" class="btn btn-primario">+ Nuevo</a>@endif
     </div>
+    @include('partials.exportar', ['excel' => route('exportar.vehiculos', 'excel'), 'pdf' => route('exportar.vehiculos', 'pdf')])
     <div class="grid gap-2 sm:grid-cols-2">
         @forelse($vehiculos as $v)
             @php $r = $hoy[$v->id] ?? null; @endphp

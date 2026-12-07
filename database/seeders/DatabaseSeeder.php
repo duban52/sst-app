@@ -67,6 +67,21 @@ class DatabaseSeeder extends Seeder
                 'conductor_id' => $conductor !== null ? $t[$conductor]->id : null,
             ]);
         }
+
+        // Fase 3: algunas filas de ejemplo en la matriz de peligros y el plan anual.
+        foreach ([
+            ['Instalación de redes', 'Tendido de fibra en postes', 'Condiciones de seguridad', 'Trabajo en alturas', 6, 3, 100, 6],
+            ['Instalación de redes', 'Desplazamiento en moto', 'Condiciones de seguridad', 'Accidente de tránsito', 6, 4, 60, 4],
+            ['Administrativo', 'Trabajo en computador', 'Biomecánico', 'Posturas prolongadas', 2, 4, 10, 3],
+        ] as [$proceso, $actividad, $clase, $desc, $nd, $ne, $nc, $exp]) {
+            (new \App\Models\Peligro(compact('proceso', 'actividad') + ['clasificacion' => $clase, 'descripcion' => $desc, 'nd' => $nd, 'ne' => $ne, 'nc' => $nc, 'expuestos' => $exp]))
+                ->forceFill(['empresa_id' => $empresa->id])->save();
+        }
+        foreach ([['Inducción y reinducción en SST', 'H', '1.2.2', 2], ['Simulacro de evacuación', 'H', '5.1.1', 5],
+            ['Autoevaluación de estándares mínimos', 'V', '2.4.1', 11], ['Revisión por la dirección', 'A', '6.1.4', 12]] as [$actividad, $ciclo, $estandar, $mes]) {
+            (new \App\Models\Actividad(compact('actividad', 'ciclo', 'estandar', 'mes') + ['anio' => now()->year, 'estado' => $mes < now()->month ? 'ejecutada' : 'programada',
+                'fecha_ejecucion' => $mes < now()->month ? now()->setMonth($mes)->toDateString() : null]))->forceFill(['empresa_id' => $empresa->id])->save();
+        }
         session()->forget('empresa_id');
     }
 }

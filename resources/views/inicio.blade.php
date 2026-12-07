@@ -25,6 +25,16 @@
             <a href="{{ route('registros.create', 'epp') }}" class="card flex flex-col items-center gap-1 text-center">
                 <span class="text-3xl" aria-hidden="true">🦺</span><span class="text-sm font-semibold">Entrega de EPP</span>
             </a>
+            @if($u->esRol('supervisor', 'admin_sst'))
+                <a href="{{ route('registros.create', 'capacitacion') }}" class="card flex flex-col items-center gap-1 text-center">
+                    <span class="text-3xl" aria-hidden="true">🎓</span><span class="text-sm font-semibold">Capacitación</span>
+                </a>
+            @endif
+            @if($u->esRol('admin_sst', 'gerencia'))
+                <a href="{{ route('sistema') }}" class="card flex flex-col items-center gap-1 text-center">
+                    <span class="text-3xl" aria-hidden="true">📈</span><span class="text-sm font-semibold">Sistema de gestión</span>
+                </a>
+            @endif
             @if($yo)
                 <a href="{{ route('registros.create', 'permiso') }}" class="card flex flex-col items-center gap-1 text-center">
                     <span class="text-3xl" aria-hidden="true">🗓️</span><span class="text-sm font-semibold">Pedir permiso</span>
@@ -44,6 +54,17 @@
             @foreach($misFirmas as $f)
                 <a href="{{ route('registros.show', $f->registro) }}" class="flex items-center justify-between border-t border-gray-100 py-2 text-sm">
                     <span>{{ $f->registro->titulo() }} · {{ $f->rol }}</span><span class="text-marca-600">Firmar →</span>
+                </a>
+            @endforeach
+        </section>
+    @endif
+
+    @if($porLeer->isNotEmpty())
+        <section class="card ring-2 ring-amber-400">
+            <h2 class="mb-2 font-semibold">Tienes {{ $porLeer->count() }} {{ $porLeer->count() === 1 ? 'documento' : 'documentos' }} por leer</h2>
+            @foreach($porLeer as $d)
+                <a href="{{ route('documentos.show', $d) }}" class="flex items-center justify-between border-t border-gray-100 py-2 text-sm">
+                    <span>{{ $d->codigo }} · {{ $d->nombre }}</span><span class="text-marca-600">Leer →</span>
                 </a>
             @endforeach
         </section>

@@ -254,4 +254,129 @@ class SstTest extends TestCase
         $this->assertSame('enviado', $r->fresh()->estado);
         $this->actingAs($user)->get(route('registros.index', 'inspecciones'))->assertSee('Bodega');
     }
+
+    public function test_registros_y_listados_se_exportan_a_pdf_y_excel(): void
+    {
+        [, $user, , $moto] = $this->escenario('supervisor');
+        $this->actingAs($user)->post(route('registros.store', 'preop_moto'), $this->preopMoto($moto, ['silla' => 'Malo', 'silla__obs' => 'Rota']));
+        $r = Registro::firstOrFail();
+
+        $pdf = $this->actingAs($user)->get(route('registros.pdf', $r))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+        $xlsx = $this->actingAs($user)->get(route('registros.excel', $r))->assertOk();
+        $this->assertStringStartsWith('PK', $xlsx->streamedContent());
+        foreach (['excel', 'pdf'] as $f) {
+            $this->actingAs($user)->get(route('registros.exportar', ['preop', $f]))->assertOk();
+        }
+    }
+
+    public function test_autoevaluacion_0312_califica_y_crea_plan_de_mejoramiento(): void
+    {
+        [, $admin] = $this->escenario("admin_sst");
+        $this->actingAs($admin)->post(route("estandares.store"), ["anio" => now()->year, "trabajadores" => 8, "clase_riesgo" => 4])->assertRedirect();
+        $a = \App\Models\Autoevaluacion::firstOrFail();
+        $this->assertSame(60, $a->estandares);
+        $this->assertSame(60, $a->items()->count());
+        $this->actingAs($admin)->get(route("estandares.show", $a))->assertOk()->assertSee("Guardar avance");
+
+        $c = collect(\App\Support\Estandares0312::ITEMS)->keys()->mapWithKeys(fn ($k) => [str_replace(".", "_", $k) => "cumple"])->all();
+        $c["1_1_1"] = "no_cumple";
+        $c["1_1_2"] = "no_aplica";
+        $this->actingAs($admin)->put(route("estandares.update", $a), ["c" => $c])->assertSessionHasErrors("j.1_1_2");
+        $this->actingAs($admin)->put(route("estandares.update", $a), ["c" => $c, "j" => ["1_1_2" => "No tiene responsabilidades asignables", "1_1_1" => "Sin designación firmada"]])->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(99.5, $a->fresh()->puntaje, 0.001);
+
+        $this->actingAs($admin)->post(route("estandares.cerrar", $a))->assertRedirect();
+        $this->assertSame("cerrada", $a->fresh()->estado);
+        $accion = \App\Models\Accion::sole();
+        $this->assertStringContainsString("1.1.1", $accion->descripcion);
+        $this->actingAs($admin)->put(route("estandares.update", $a), ["c" => $c])->assertStatus(422);
+        foreach (["excel", "pdf"] as $f) {
+            $this->actingAs($admin)->get(route("estandares.exportar", [$a, $f]))->assertOk();
+        }
+
+        // Empresa pequeña de riesgo bajo: 7 estándares.
+        $this->actingAs($admin)->post(route("estandares.store"), ["anio" => now()->year, "trabajadores" => 5, "clase_riesgo" => 1]);
+        $this->assertSame(7, \App\Models\Autoevaluacion::latest("id")->first()->items()->count());
+    }
+
+    public function test_documento_por_versiones_con_aprobacion_y_lectura_confirmada(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake();
+        [$empresa, $admin] = $this->escenario("admin_sst");
+        $op = User::create(["empresa_id" => $empresa->id, "name" => "Luis", "email" => "op@x.test", "rol" => "operativo", "password" => "Clave.12345"]);
+        $subir = fn () => $this->actingAs($admin)->post(route("documentos.store"), ["codigo" => "pr-sst-001", "nombre" => "Procedimiento de alturas", "tipo" => "procedimiento",
+            "requiere_lectura" => 1, "archivo" => \Illuminate\Http\UploadedFile::fake()->create("alturas.pdf", 50, "application/pdf")]);
+
+        $subir()->assertRedirect();
+        $v1 = \App\Models\Documento::sole();
+        $this->assertSame(["PR-SST-001", 1, "borrador"], [$v1->codigo, $v1->version, $v1->estado]);
+        $this->actingAs($op)->get(route("documentos.show", $v1))->assertForbidden();
+        $this->actingAs($op)->post(route("documentos.aprobar", $v1))->assertForbidden();
+        $this->actingAs($admin)->post(route("documentos.aprobar", $v1));
+        $this->actingAs($op)->get(route("inicio"))->assertSee("por leer");
+        $this->actingAs($op)->post(route("documentos.leer", $v1))->assertRedirect();
+        $this->actingAs($op)->get(route("inicio"))->assertDontSee("por leer");
+
+        $subir()->assertRedirect();
+        $v2 = \App\Models\Documento::where("version", 2)->sole();
+        $this->assertSame("vigente", $v1->fresh()->estado);
+        $this->actingAs($admin)->post(route("documentos.aprobar", $v2));
+        $this->assertSame("obsoleto", $v1->fresh()->estado);
+        $this->actingAs($op)->get(route("documentos.descargar", $v1))->assertForbidden();
+        $this->actingAs($op)->get(route("documentos.descargar", $v2))->assertOk();
+        $this->actingAs($op)->get(route("documentos.index"))->assertSee("Por leer");
+        foreach (["excel", "pdf"] as $f) {
+            $this->actingAs($admin)->get(route("documentos.exportar", $f))->assertOk();
+            $this->actingAs($admin)->get(route("documentos.lecturas", [$v1, $f]))->assertOk();
+        }
+    }
+
+    public function test_matrices_de_peligros_legal_plan_y_acciones(): void
+    {
+        [$empresa, $admin, $t] = $this->escenario("admin_sst");
+        $this->assertSame(count(\App\Support\MatrizLegalBase::NORMAS), \App\Models\RequisitoLegal::count());
+
+        $this->actingAs($admin)->post(route("matrices.store", "peligros"), ["proceso" => "Instalaciones", "actividad" => "Tendido de fibra", "rutinaria" => 1,
+            "clasificacion" => "Condiciones de seguridad", "descripcion" => "Trabajo en alturas", "nd" => 6, "ne" => 3, "nc" => 100, "expuestos" => 4])->assertSessionHasNoErrors();
+        $p = \App\Models\Peligro::sole();
+        $this->assertSame([18, 1800, "I"], [$p->np(), $p->nr(), $p->nivel()[0]]);
+        $this->assertTrue($p->rutinaria);
+
+        $this->actingAs($admin)->post(route("matrices.store", "plan"), ["anio" => now()->year, "actividad" => "Simulacro de evacuación", "ciclo" => "H",
+            "mes" => 1, "estado" => "ejecutada", "responsable_id" => $t->id])->assertSessionHasErrors("fecha_ejecucion");
+        $this->actingAs($admin)->post(route("matrices.store", "plan"), ["anio" => now()->year, "actividad" => "Simulacro de evacuación", "ciclo" => "H",
+            "mes" => 1, "estado" => "ejecutada", "fecha_ejecucion" => now()->toDateString(), "estandar" => "5.1.1"])->assertSessionHasNoErrors();
+
+        $this->actingAs($admin)->post(route("matrices.store", "acciones"), ["origen" => "inspeccion", "tipo" => "correctiva", "descripcion" => "Cambiar extintor", "estado" => "abierta"]);
+        $acc = \App\Models\Accion::sole();
+        $this->actingAs($admin)->put(route("matrices.update", ["acciones", $acc->id]), ["origen" => "inspeccion", "tipo" => "correctiva", "descripcion" => "Cambiar extintor", "estado" => "cerrada"])
+            ->assertSessionHasErrors("cierre");
+        $this->actingAs($admin)->put(route("matrices.update", ["acciones", $acc->id]), ["origen" => "inspeccion", "tipo" => "correctiva", "descripcion" => "Cambiar extintor", "estado" => "cerrada", "cierre" => "Cambiado"]);
+        $this->assertNotNull($acc->fresh()->cerrada_at);
+
+        foreach (\App\Support\Matrices::TIPOS as $tipo) {
+            $this->actingAs($admin)->get(route("matrices.index", $tipo))->assertOk();
+            foreach (["excel", "pdf"] as $f) {
+                $this->actingAs($admin)->get(route("matrices.exportar", [$tipo, $f]))->assertOk();
+            }
+        }
+        $this->actingAs($admin)->get(route("sistema"))->assertOk()->assertSee("1 riesgos no aceptables");
+    }
+
+    public function test_gerencia_consulta_el_sistema_y_operativo_no(): void
+    {
+        [$empresa, $op] = $this->escenario("operativo");
+        $ger = User::create(["empresa_id" => $empresa->id, "name" => "Gerente", "email" => "g@x.test", "rol" => "gerencia", "password" => "Clave.12345"]);
+        $this->actingAs($ger)->get(route("sistema"))->assertOk();
+        $this->actingAs($ger)->get(route("matrices.index", "peligros"))->assertOk()->assertDontSee("+ Peligro");
+        $this->actingAs($ger)->post(route("matrices.store", "peligros"), [])->assertForbidden();
+        $this->actingAs($op)->get(route("sistema"))->assertForbidden();
+        $this->actingAs($op)->get(route("matrices.index", "legal"))->assertForbidden();
+        foreach (["trabajadores", "vehiculos", "ausentismo"] as $l) {
+            foreach (["excel", "pdf"] as $f) {
+                $this->actingAs($ger)->get(route("exportar.$l", $f))->assertOk();
+            }
+        }
+    }
 }

@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Empresa;
+use App\Models\RequisitoLegal;
+
+/**
+ * Normas de SST que aplican a casi toda empresa en Colombia; cada empresa la ajusta a su actividad.
+ * Revisada a diciembre de 2026: la Res. 1843 de 2025 derogó la Res. 2346 de 2007 (evaluaciones médicas).
+ */
+class MatrizLegalBase
+{
+    /** [tipo, número, año, emisor, título, tema, artículos, obligación] */
+    public const NORMAS = [
+        ['Ley', '9', 1979, 'Congreso de la República', 'Código Sanitario Nacional', 'Disposiciones generales de salud ocupacional', 'Título III', 'Preservar y mejorar la salud de los trabajadores; programa de salud ocupacional en cada lugar de trabajo.'],
+        ['Resolución', '2400', 1979, 'Ministerio de Trabajo', 'Estatuto de seguridad industrial', 'Higiene y seguridad en los establecimientos de trabajo', 'Arts. 2, 3, 176 a 201', 'Condiciones de instalaciones, servicios sanitarios y suministro de elementos de protección personal.'],
+        ['Resolución', '2013', 1986, 'Ministerios de Trabajo y Salud', 'Comités de medicina, higiene y seguridad industrial', 'COPASST', 'Todo', 'Conformar el comité paritario (o vigía en menos de 10 trabajadores), con reuniones mensuales y actas.'],
+        ['Decreto Ley', '1295', 1994, 'Ministerio de Trabajo', 'Sistema General de Riesgos Profesionales', 'Afiliación y cotización a riesgos laborales', 'Arts. 4, 13, 21, 22', 'Afiliar a todos los trabajadores a una ARL, pagar cotizaciones y facilitar la capacitación.'],
+        ['Ley', '1010', 2006, 'Congreso de la República', 'Acoso laboral', 'Convivencia laboral', 'Arts. 9 y 10', 'Prevenir el acoso laboral y tener un procedimiento interno, confidencial y conciliatorio.'],
+        ['Resolución', '1401', 2007, 'Ministerio de la Protección Social', 'Investigación de incidentes y accidentes de trabajo', 'Investigación de accidentes', 'Todo', 'Investigar todos los incidentes y accidentes dentro de los 15 días siguientes, con el equipo investigador definido.'],
+        ['Resolución', '2646', 2008, 'Ministerio de la Protección Social', 'Factores de riesgo psicosocial', 'Riesgo psicosocial', 'Arts. 5 a 18', 'Identificar, evaluar e intervenir los factores de riesgo psicosocial.'],
+        ['Resolución', '652', 2012, 'Ministerio del Trabajo', 'Comité de convivencia laboral', 'Convivencia laboral', 'Todo (modificada por Res. 1356 de 2012)', 'Conformar el comité de convivencia laboral y garantizar su funcionamiento.'],
+        ['Ley', '1562', 2012, 'Congreso de la República', 'Sistema de Riesgos Laborales', 'Riesgos laborales', 'Arts. 1, 2, 30', 'Implementar el SG-SST; afiliación de contratistas; reporte de accidentes.'],
+        ['Ley', '1581', 2012, 'Congreso de la República', 'Protección de datos personales', 'Datos personales y de salud', 'Arts. 5, 6, 17', 'Tratar los datos sensibles de salud con autorización, confidencialidad y seguridad.'],
+        ['Decreto', '1072', 2015, 'Ministerio del Trabajo', 'Decreto Único Reglamentario del Sector Trabajo', 'Sistema de gestión de SST', 'Libro 2, Parte 2, Título 4, Capítulo 6', 'Diseñar, implementar, evaluar y mejorar el SG-SST con el ciclo PHVA; conservar los registros 20 años.'],
+        ['Decreto', '472', 2015, 'Ministerio del Trabajo', 'Multas por infracciones a las normas de SST', 'Sanciones', 'Todo', 'Criterios de graduación de multas y cierre de lugares de trabajo por incumplimiento.'],
+        ['Resolución', '0312', 2019, 'Ministerio del Trabajo', 'Estándares mínimos del SG-SST', 'Estándares mínimos', 'Arts. 3, 9, 16, 27, 28, 30', 'Autoevaluación anual de estándares mínimos, plan de mejoramiento e indicadores.'],
+        ['Resolución', '4272', 2021, 'Ministerio del Trabajo', 'Trabajo seguro en alturas', 'Trabajo en alturas', 'Todo', 'Programa de protección contra caídas, permisos de trabajo, certificación y equipos inspeccionados.'],
+        ['Resolución', '2764', 2022, 'Ministerio del Trabajo', 'Batería de instrumentos para evaluar factores de riesgo psicosocial', 'Riesgo psicosocial', 'Todo', 'Aplicar la batería de riesgo psicosocial con la periodicidad que define el nivel de riesgo.'],
+        ['Ley', '1503', 2011, 'Congreso de la República', 'Seguridad vial', 'Plan estratégico de seguridad vial', 'Art. 12 (modificado por Ley 2050 de 2020)', 'Diseñar e implementar el PESV si la empresa tiene la flota o conductores que la norma exige.'],
+        ['Resolución', '20223040040595', 2022, 'Ministerio de Transporte', 'Metodología del Plan Estratégico de Seguridad Vial', 'Plan estratégico de seguridad vial', 'Todo (compilada en Res. 20223040045295 de 2022)', 'Diseñar, implementar y verificar el PESV según el nivel de la empresa; inspecciones preoperacionales.'],
+        ['Resolución', '1843', 2025, 'Ministerio del Trabajo', 'Evaluaciones médicas ocupacionales', 'Evaluaciones médicas', 'Todo (deroga la Res. 2346 de 2007)', 'Practicar evaluaciones de preingreso, periódicas, egreso, post-incapacidad, retorno laboral y seguimiento; custodia de historias clínicas.'],
+        ['Decreto', '1347', 2021, 'Ministerio del Trabajo', 'Programa de prevención de accidentes mayores', 'Accidentes mayores', 'Todo', 'Aplica si la empresa maneja sustancias peligrosas en las cantidades umbral.'],
+    ];
+
+    public static function crearPara(Empresa $empresa): void
+    {
+        if (RequisitoLegal::withoutGlobalScopes()->where('empresa_id', $empresa->id)->exists()) {
+            return;
+        }
+        foreach (self::NORMAS as [$tipo, $numero, $anio, $emisor, $titulo, $tema, $articulos, $obligacion]) {
+            (new RequisitoLegal(compact('tipo', 'numero', 'anio', 'emisor', 'titulo', 'tema', 'articulos', 'obligacion')))
+                ->forceFill(['empresa_id' => $empresa->id])->save();
+        }
+    }
+}

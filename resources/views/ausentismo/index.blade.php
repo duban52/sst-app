@@ -20,6 +20,7 @@
             <p class="text-xs text-gray-500">{{ $permisos->sum(fn ($r) => $r->valor('total_dias')) }} días · {{ number_format($permisos->sum(fn ($r) => $r->valor('total_horas')), 1, ',', '.') }} horas</p></div>
     </div>
     <p class="text-xs text-gray-500">Indicador de la Res. 0312 de 2019 (art. 30): días de ausencia por incapacidad laboral y común / días de trabajo programados × 100. Días programados: trabajadores activos × días de lunes a sábado del mes.</p>
+    @include('partials.exportar', ['excel' => route('exportar.ausentismo', ['excel', 'mes' => $mes->format('Y-m')]), 'pdf' => route('exportar.ausentismo', ['pdf', 'mes' => $mes->format('Y-m')])])
 
     <section class="card">
         <h2 class="mb-2 font-semibold">Incapacidades de {{ $mes->translatedFormat('F Y') }}</h2>

@@ -210,6 +210,25 @@ class Formato
         return $out;
     }
 
+    /** Respuesta de un campo como texto plano (exportaciones). $nombres: id de trabajador => nombre. */
+    public static function texto(array $c, array $resp, $nombres): string
+    {
+        $v = $resp[$c['id']] ?? null;
+        $t = match (true) {
+            $v === null || $v === '' || $v === [] => '',
+            $c['tipo'] === 'trabajadores' => collect($v)->map(fn ($id) => $nombres[$id] ?? "#$id")->implode(', '),
+            $c['tipo'] === 'persona' => $nombres[$v] ?? "#$v",
+            $c['tipo'] === 'pasos' => collect($v)->map(fn ($p, $i) => ($i + 1).'. '.($p['paso'] ?? '').' [peligros: '.($p['peligros'] ?? '').'] controles: '.($p['controles'] ?? ''))->implode("\n"),
+            is_array($v) => implode(', ', $v),
+            default => (string) $v,
+        };
+        if (! empty($resp[$c['id'].'__obs'])) {
+            $t .= ' — Obs.: '.$resp[$c['id'].'__obs'];
+        }
+
+        return $t;
+    }
+
     /** Valida la estructura de una definición editada en el constructor. Devuelve errores. */
     public static function errores(array $def): array
     {

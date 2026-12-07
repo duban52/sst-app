@@ -10,7 +10,11 @@
             <p class="text-sm text-gray-600">{{ ($r->diligenciado_at ?? $r->created_at)->format('d/m/Y g:i a') }} · por {{ $r->user->name }}</p>
             @if($r->diligenciado_at)<p class="text-xs text-amber-700">Diligenciado sin conexión; llegó al sistema el {{ $r->created_at->format('d/m/Y g:i a') }}.</p>@endif
         </div>
-        <a href="{{ route('registros.imprimir', $r) }}" target="_blank" class="btn btn-sec shrink-0">PDF</a>
+        <div class="flex shrink-0 gap-1">
+            <a href="{{ route('registros.pdf', $r) }}" class="btn btn-sec px-3">PDF</a>
+            <a href="{{ route('registros.excel', $r) }}" class="btn btn-sec px-3">Excel</a>
+            <a href="{{ route('registros.imprimir', $r) }}" target="_blank" class="btn btn-sec px-3" title="Imprimir">🖨</a>
+        </div>
     </div>
 
     <div class="flex flex-wrap gap-2">

@@ -8,6 +8,7 @@ use App\Models\Plantilla;
 use App\Models\Registro;
 use App\Models\Trabajador;
 use App\Models\Vehiculo;
+use App\Support\Exportar;
 use App\Support\Formato;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,10 +29,11 @@ class RegistroController extends Controller
         'inspecciones' => 'Inspecciones',
         'epp' => 'Entregas de EPP',
         'permisos' => 'Permisos laborales',
+        'capacitaciones' => 'Capacitaciones',
     ];
 
     /** Qué claves de formato entran en cada listado (patrón LIKE). */
-    public const CLAVES = ['preop' => 'preop_%', 'ats' => 'ats', 'alturas' => 'alturas', 'inspecciones' => 'insp_%', 'epp' => 'epp', 'permisos' => 'permiso'];
+    public const CLAVES = ['preop' => 'preop_%', 'ats' => 'ats', 'alturas' => 'alturas', 'inspecciones' => 'insp_%', 'epp' => 'epp', 'permisos' => 'permiso', 'capacitaciones' => 'capacitacion'];
 
     public function index(Request $request, string $lista)
     {
@@ -238,6 +240,72 @@ class RegistroController extends Controller
             'r' => $registro,
             'nombres' => Trabajador::withTrashed()->pluck('nombre', 'id'),
         ]);
+    }
+
+    public function pdf(Request $request, Registro $registro)
+    {
+        $this->autorizarVer($request, $registro);
+        $registro->load(['firmas', 'user', 'vehiculo', 'aprobador', 'empresa']);
+
+        return Exportar::pdf('pdf.registro', ['r' => $registro, 'nombres' => Trabajador::withTrashed()->pluck('nombre', 'id')],
+            ($registro->definicion['codigo'] ?? $registro->clave).' No '.$registro->id);
+    }
+
+    public function excel(Request $request, Registro $registro)
+    {
+        $this->autorizarVer($request, $registro);
+        $nombres = Trabajador::withTrashed()->pluck('nombre', 'id');
+        $secciones = $registro->definicion['secciones'];
+        $filas = collect(Formato::campos($registro->definicion))->reject(fn ($c) => ! empty($c['calculado']) && ($registro->respuestas[$c['id']] ?? null) === null)
+            ->map(fn ($c) => [$secciones[$c['seccion']]['titulo'] ?? '', $c['label'], Formato::texto($c, $registro->respuestas, $nombres)]);
+        $firmas = $registro->firmas->map(fn ($f) => [$f->nombre, $f->cedula, $f->rol, $f->firmado_at, $f->hash]);
+        $titulo = $registro->titulo().' No '.$registro->id;
+
+        return Exportar::excel(($registro->definicion['codigo'] ?? $registro->clave).' No '.$registro->id, [
+            'Registro' => [['Dato', 'Valor'], [
+                ['Formato', $registro->titulo()], ['Código', $registro->definicion['codigo'] ?? ''], ['Versión', $registro->plantilla_version],
+                ['Registro No.', $registro->id], ['Diligenciado', $registro->diligenciado_at ?? $registro->created_at], ['Por', $registro->user->name],
+                ['Estado', Registro::ESTADOS[$registro->estado]], ['Resultado', $registro->resultado === 'no_apto' ? 'NO APTO' : 'APTO'],
+                ['Vehículo', $registro->vehiculo?->placa], ['Aprobado por', $registro->aprobador?->name], ['Huella SHA-256', $registro->hashContenido()],
+            ]],
+            'Respuestas' => [['Sección', 'Pregunta', 'Respuesta'], $filas->all()],
+            'Firmas' => [['Nombre', 'Cédula', 'Rol', 'Firmado', 'Huella firmada'], $firmas->all()],
+        ]);
+    }
+
+    /** Todo el listado (con los filtros aplicados) en Excel o PDF; una hoja por formato. */
+    public function exportar(Request $request, string $lista, string $formato)
+    {
+        abort_unless(isset(self::LISTAS[$lista]), 404);
+        $registros = Registro::visibles($request->user())->where('clave', 'like', self::CLAVES[$lista])
+            ->when($request->query('estado'), fn ($q, $e) => $q->where('estado', $e))
+            ->when($request->query('resultado'), fn ($q, $r) => $q->where('resultado', $r))
+            ->when($request->query('desde'), fn ($q, $d) => $q->whereDate('created_at', '>=', $d))
+            ->when($request->query('hasta'), fn ($q, $h) => $q->whereDate('created_at', '<=', $h))
+            ->with(['user', 'vehiculo', 'firmas'])->latest()->limit(5000)->get();
+        $nombres = Trabajador::withTrashed()->pluck('nombre', 'id');
+
+        $hojas = [];
+        foreach ($registros->groupBy('clave') as $grupo) {
+            $campos = $grupo->flatMap(fn ($r) => Formato::campos($r->definicion))->unique('id')->values();
+            $hojas[$grupo->first()->titulo()] = [
+                ['No.', 'Fecha', 'Diligenció', 'Estado', 'Resultado', 'Vehículo', ...$campos->pluck('label'), 'Novedades', 'Firmas'],
+                $grupo->map(fn ($r) => [
+                    $r->id, $r->diligenciado_at ?? $r->created_at, $r->user->name, Registro::ESTADOS[$r->estado],
+                    $r->resultado === 'no_apto' ? 'NO APTO' : 'APTO', $r->vehiculo?->placa,
+                    ...$campos->map(fn ($c) => Formato::texto($c, $r->respuestas, $nombres)),
+                    collect($r->alertas)->map(fn ($a) => $a['label'].': '.$a['valor'].($a['obs'] ? " ({$a['obs']})" : ''))->implode('; '),
+                    $r->firmas->map(fn ($f) => "{$f->nombre} ({$f->rol})".($f->firmado_at ? ' '.$f->firmado_at->format('d/m/Y H:i') : ' pendiente'))->implode('; '),
+                ])->all(),
+            ];
+        }
+        // El PDF de un listado muy ancho solo lleva las columnas principales; el detalle completo va en Excel.
+        if ($formato === 'pdf') {
+            $hojas = array_map(fn ($h) => [[...array_slice($h[0], 0, 6), 'Novedades', 'Firmas'],
+                array_map(fn ($f) => [...array_slice($f, 0, 6), ...array_slice($f, -2)], $h[1])], $hojas);
+        }
+
+        return Exportar::listado($formato, self::LISTAS[$lista], $hojas ?: [self::LISTAS[$lista] => [['No.', 'Fecha'], []]]);
     }
 
     public function firmar(Request $request, Registro $registro, Firma $firma)

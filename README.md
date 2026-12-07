@@ -9,6 +9,12 @@ entregas de EPP, inspecciones configurables (equipos contra caídas, botiquín y
 vencimientos (30, 15, 7 y 1 día), verificación en dos pasos opcional por código al correo y modo sin conexión
 (los formatos abiertos con señal se llenan sin ella y se envían solos al volver).
 
+Fase 3: sistema de gestión. Autoevaluación de estándares mínimos (Res. 0312: 7, 21 o 60 ítems, puntaje en vivo,
+valoración del art. 28 y plan de mejoramiento automático con los ítems que no cumplen), gestión documental (versiones,
+aprobación, publicación y confirmación de lectura; nada se borra), plan anual de trabajo, acciones correctivas, matriz de
+peligros GTC 45 (NP, NR y aceptabilidad calculados), matriz legal precargada con 19 normas y registro de capacitaciones
+con asistencia firmada. Todo formato y listado se exporta a Excel y PDF.
+
 Stack: Laravel 13, PHP 8.3+, MySQL 8, Tailwind 4 + Alpine (Vite).
 
 ## Desarrollo (Laragon)

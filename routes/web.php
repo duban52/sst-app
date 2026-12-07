@@ -2,8 +2,13 @@
 
 use App\Http\Controllers\AusentismoController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\AutoevaluacionController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DocumentoController;
+use App\Http\Controllers\MatrizController;
+use App\Http\Controllers\SistemaController;
 use App\Http\Controllers\EmpresaController;
+use App\Http\Controllers\ExportarController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\PlantillaController;
 use App\Http\Controllers\RegistroController;
@@ -56,9 +61,47 @@ Route::middleware('auth')->group(function () {
         Route::get('ausentismo', [AusentismoController::class, 'index'])->middleware('rol:admin_sst,gestion_humana,gerencia,auditor')->name('ausentismo.index');
         Route::get('vehiculos', [VehiculoController::class, 'index'])->middleware('rol:admin_sst,supervisor,gerencia,auditor')->name('vehiculos.index');
 
+        // Sistema de gestión (fase 3): admin_sst gestiona; gerencia y auditor consultan.
+        Route::middleware('rol:admin_sst,gerencia,auditor')->group(function () {
+            Route::get('sistema', SistemaController::class)->name('sistema');
+            Route::get('estandares', [AutoevaluacionController::class, 'index'])->name('estandares.index');
+            Route::get('estandares/{autoevaluacion}', [AutoevaluacionController::class, 'show'])->name('estandares.show');
+            Route::get('estandares/{autoevaluacion}/exportar/{formato}', [AutoevaluacionController::class, 'exportar'])->name('estandares.exportar');
+            Route::get('estandares/{autoevaluacion}/evidencia/{item}', [AutoevaluacionController::class, 'archivo'])->name('estandares.archivo');
+            Route::get('matriz/{tipo}', [MatrizController::class, 'index'])->name('matrices.index');
+            Route::get('matriz/{tipo}/exportar/{formato}', [MatrizController::class, 'exportar'])->name('matrices.exportar');
+            Route::get('documentos/exportar/{formato}', [DocumentoController::class, 'exportar'])->name('documentos.exportar');
+            Route::get('documentos/{documento}/lecturas/{formato}', [DocumentoController::class, 'lecturas'])->name('documentos.lecturas');
+        });
+        Route::middleware('rol:admin_sst')->group(function () {
+            Route::post('estandares', [AutoevaluacionController::class, 'store'])->name('estandares.store');
+            Route::put('estandares/{autoevaluacion}', [AutoevaluacionController::class, 'update'])->name('estandares.update');
+            Route::post('estandares/{autoevaluacion}/cerrar', [AutoevaluacionController::class, 'cerrar'])->name('estandares.cerrar');
+            Route::get('matriz/{tipo}/nuevo', [MatrizController::class, 'create'])->name('matrices.create');
+            Route::post('matriz/{tipo}', [MatrizController::class, 'store'])->name('matrices.store');
+            Route::get('matriz/{tipo}/{id}', [MatrizController::class, 'edit'])->whereNumber('id')->name('matrices.edit');
+            Route::put('matriz/{tipo}/{id}', [MatrizController::class, 'update'])->whereNumber('id')->name('matrices.update');
+            Route::delete('matriz/{tipo}/{id}', [MatrizController::class, 'destroy'])->whereNumber('id')->name('matrices.destroy');
+            Route::get('documentos/nuevo', [DocumentoController::class, 'create'])->name('documentos.create');
+            Route::post('documentos', [DocumentoController::class, 'store'])->name('documentos.store');
+            Route::post('documentos/{documento}/rechazar', [DocumentoController::class, 'rechazar'])->name('documentos.rechazar');
+        });
+        Route::post('documentos/{documento}/aprobar', [DocumentoController::class, 'aprobar'])->middleware('rol:admin_sst,gerencia')->name('documentos.aprobar');
+        Route::get('documentos', [DocumentoController::class, 'index'])->name('documentos.index');
+        Route::get('documentos/{documento}', [DocumentoController::class, 'show'])->whereNumber('documento')->name('documentos.show');
+        Route::get('documentos/{documento}/descargar', [DocumentoController::class, 'descargar'])->name('documentos.descargar');
+        Route::post('documentos/{documento}/leer', [DocumentoController::class, 'leer'])->name('documentos.leer');
+
+        Route::get('exportar/trabajadores/{formato}', [ExportarController::class, 'trabajadores'])->middleware('rol:admin_sst,gerencia,auditor')->name('exportar.trabajadores');
+        Route::get('exportar/vehiculos/{formato}', [ExportarController::class, 'vehiculos'])->middleware('rol:admin_sst,supervisor,gerencia,auditor')->name('exportar.vehiculos');
+        Route::get('exportar/ausentismo/{formato}', [ExportarController::class, 'ausentismo'])->middleware('rol:admin_sst,gestion_humana,gerencia,auditor')->name('exportar.ausentismo');
+
         Route::get('listado/{lista}', [RegistroController::class, 'index'])->name('registros.index');
         Route::get('registro/{registro}', [RegistroController::class, 'show'])->name('registros.show');
         Route::get('registro/{registro}/imprimir', [RegistroController::class, 'imprimir'])->name('registros.imprimir');
+        Route::get('registro/{registro}/pdf', [RegistroController::class, 'pdf'])->name('registros.pdf');
+        Route::get('registro/{registro}/excel', [RegistroController::class, 'excel'])->name('registros.excel');
+        Route::get('listado/{lista}/exportar/{formato}', [RegistroController::class, 'exportar'])->middleware('throttle:20,1')->name('registros.exportar');
         Route::get('firma/{firma}', [RegistroController::class, 'imagenFirma'])->name('firmas.imagen');
 
         Route::middleware('rol:operativo,supervisor,admin_sst,gerencia,gestion_humana')->group(function () {

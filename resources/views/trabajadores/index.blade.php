@@ -3,6 +3,7 @@
 @section('contenido')
 <div class="space-y-4">
     <div class="flex items-center justify-between"><h1 class="text-xl font-bold">Trabajadores y usuarios</h1><a href="{{ route('trabajadores.create') }}" class="btn btn-primario">+ Nuevo</a></div>
+    @include('partials.exportar', ['excel' => route('exportar.trabajadores', 'excel'), 'pdf' => route('exportar.trabajadores', 'pdf')])
     <form><input type="search" name="q" value="{{ $q }}" placeholder="Buscar por nombre, cédula o cargo" class="campo"></form>
     <div class="space-y-2">
         @forelse($trabajadores as $t)

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\MatrizLegalBase;
 use App\Support\PlantillasBase;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -19,7 +20,7 @@ class Empresa extends Model
     protected static function booted(): void
     {
         // Cada empresa nueva arranca con los formatos base, que luego puede editar.
-        static::created(fn (Empresa $e) => PlantillasBase::crearPara($e));
+        static::created(function (Empresa $e) { PlantillasBase::crearPara($e); MatrizLegalBase::crearPara($e); });
     }
 
     /** Estándares mínimos aplicables según la Resolución 0312 de 2019. */

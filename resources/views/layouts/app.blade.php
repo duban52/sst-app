@@ -38,6 +38,11 @@
                  class="absolute right-4 top-14 w-64 rounded-xl bg-white p-2 text-gray-800 shadow-xl ring-1 ring-gray-200">
                 <p class="px-3 py-1 text-xs text-gray-500">{{ \App\Models\User::ROLES[$u->rol] }}</p>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('perfil') }}">Mi perfil y firma</a>
+                @if($u->esRol('admin_sst', 'gerencia', 'auditor'))
+                    <a class="block rounded-lg px-3 py-2 font-semibold hover:bg-gray-100" href="{{ route('sistema') }}">Sistema de gestión</a>
+                @endif
+                <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('documentos.index') }}">Documentos</a>
+                <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('registros.index', 'capacitaciones') }}">Capacitaciones</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('registros.index', 'permisos') }}">Permisos laborales</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('registros.index', 'inspecciones') }}">Inspecciones</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('registros.index', 'epp') }}">Entregas de EPP</a>

@@ -20,6 +20,7 @@
             @endforeach
         </div>
     @endif
+    @include('partials.exportar', ['excel' => route('registros.exportar', [$lista, 'excel'] + request()->query()), 'pdf' => route('registros.exportar', [$lista, 'pdf'] + request()->query())])
     <form class="flex gap-2 text-sm">
         <select name="estado" class="campo" onchange="this.form.submit()">
             <option value="">Todos los estados</option>

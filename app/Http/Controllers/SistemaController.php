@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Accion;
+use App\Models\Actividad;
+use App\Models\Autoevaluacion;
+use App\Models\Documento;
+use App\Models\Peligro;
+use App\Models\Registro;
+use App\Models\RequisitoLegal;
+
+/** Tablero del sistema de gestión: estado de cada componente con su indicador. */
+class SistemaController extends Controller
+{
+    public function __invoke()
+    {
+        $eval = Autoevaluacion::orderByDesc('anio')->orderByDesc('id')->first();
+        $plan = Actividad::where('anio', now()->year)->where('estado', '!=', 'cancelada')->where('mes', '<=', now()->month)->get();
+        $caps = Registro::where('clave', 'capacitacion')->whereYear('created_at', now()->year)->with('firmas')->get();
+        $programados = $caps->sum(fn ($r) => (int) $r->valor('programados'));
+        $asistieron = $caps->sum(fn ($r) => $r->firmas->where('rol', 'Asistente')->whereNotNull('firmado_at')->count());
+        $peligros = Peligro::all();
+        $legal = RequisitoLegal::all();
+        $acciones = Accion::where('estado', 'abierta')->get();
+
+        $tarjetas = [
+            ['Estándares mínimos 0312', route('estandares.index'), $eval ? number_format($eval->puntaje, 1, ',', '.').'%' : 'Sin evaluar',
+                $eval ? "{$eval->anio} · {$eval->valoracion()[0]}".($eval->estado === 'en_curso' ? ' (en curso)' : '') : 'Empieza la autoevaluación del año'],
+            ['Plan anual de trabajo', route('matrices.index', 'plan'), $plan->count() ? round(100 * $plan->where('estado', 'ejecutada')->count() / $plan->count()).'%' : '—',
+                'Cumplimiento a la fecha ('.$plan->where('estado', 'ejecutada')->count().' de '.$plan->count().')'],
+            ['Capacitaciones', route('registros.index', 'capacitaciones'), $programados ? round(100 * $asistieron / $programados).'%' : '—',
+                "Cobertura {$asistieron} de {$programados} programados · ".$caps->count().' actividades este año'],
+            ['Documentos', route('documentos.index'), Documento::where('estado', 'vigente')->count(), Documento::where('estado', 'borrador')->count().' en revisión'],
+            ['Matriz de peligros', route('matrices.index', 'peligros'), $peligros->count(),
+                $peligros->filter(fn ($p) => in_array($p->nivel()[0], ['I', 'II']))->count().' riesgos no aceptables'],
+            ['Matriz legal', route('matrices.index', 'legal'), $legal->count().' normas', $legal->whereNull('cumple')->count().' sin verificar'],
+            ['Acciones y plan de mejoramiento', route('matrices.index', 'acciones'), $acciones->count().' abiertas',
+                $acciones->filter(fn ($a) => $a->fecha_limite?->isPast())->count().' vencidas'],
+        ];
+
+        return view('sistema', compact('tarjetas'));
+    }
+}
