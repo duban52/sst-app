@@ -17,6 +17,7 @@ use App\Http\Controllers\QuejaController;
 use App\Http\Controllers\ExportarController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\PesvController;
+use App\Http\Controllers\SeguridadController;
 use App\Http\Controllers\PlantillaController;
 use App\Http\Controllers\RegistroController;
 use App\Http\Controllers\TrabajadorController;
@@ -39,13 +40,18 @@ Route::middleware('auth')->group(function () {
     Route::post('salir', [AuthController::class, 'logout'])->name('logout');
     Route::get('autorizacion-datos', [PerfilController::class, 'autorizacion'])->name('autorizacion');
     Route::post('autorizacion-datos', [PerfilController::class, 'aceptarDatos']);
+    Route::get('seguridad/autenticador', [SeguridadController::class, 'autenticador'])->name('seguridad.autenticador');
+    Route::post('seguridad/autenticador', [SeguridadController::class, 'activar'])->middleware('throttle:login');
+    Route::delete('seguridad/autenticador', [SeguridadController::class, 'desactivar'])->middleware('throttle:login');
+    Route::get('seguridad/clave', [SeguridadController::class, 'clave'])->name('seguridad.clave');
+    Route::put('seguridad/clave', [SeguridadController::class, 'cambiarClave'])->middleware('throttle:login');
 
-    Route::middleware('rol:superadmin')->group(function () {
+    Route::middleware(['seguridad', 'rol:superadmin'])->group(function () {
         Route::resource('empresas', EmpresaController::class)->except(['show', 'destroy']);
         Route::post('empresas/{empresa}/entrar', [EmpresaController::class, 'entrar'])->name('empresas.entrar');
     });
 
-    Route::middleware('empresa')->group(function () {
+    Route::middleware(['empresa', 'seguridad'])->group(function () {
         Route::get('/', DashboardController::class)->name('inicio');
 
         Route::get('perfil', [PerfilController::class, 'show'])->name('perfil');

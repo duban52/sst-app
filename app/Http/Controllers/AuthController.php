@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Bitacora;
 use App\Models\User;
 use App\Notifications\CodigoAcceso;
+use App\Support\Totp;
+use Illuminate\Http\Client\Factory as Http;
+use Illuminate\Validation\NotPwnedVerifier;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -30,23 +33,41 @@ class AuthController extends Controller
             return back()->withErrors(['email' => 'Correo o contraseña incorrectos.'])->onlyInput('email');
         }
         $user = User::where('email', $datos['email'])->firstOrFail();
+        // Contraseña que aparece en filtraciones públicas: puede entrar, pero debe cambiarla antes de seguir.
+        if (! self::clavesSeguras()->verify(['value' => $datos['password'], 'threshold' => 0])) {
+            $user->forceFill(['debe_cambiar_clave' => true])->save();
+            Bitacora::log('clave_filtrada_detectada', null, ['user_id' => $user->id]);
+        }
 
-        if ($user->dos_factores) {
+        $recordar = $request->boolean('recordar');
+        if ($user->autenticadorActivo()) {
+            $request->session()->put('2fa', ['id' => $user->id, 'recordar' => $recordar, 'modo' => 'app', 'vence' => now()->addMinutes(10)->timestamp, 'intentos' => 0]);
+
+            return redirect()->route('2fa');
+        }
+        // Un administrador sin app configurada entra con código al correo y luego debe configurarla.
+        if ($user->dos_factores || $user->requiereAutenticador()) {
+            $request->session()->put('2fa', ['id' => $user->id, 'recordar' => $recordar, 'modo' => 'correo']);
             $this->enviarCodigo($request, $user);
-            $request->session()->put('2fa', ['id' => $user->id, 'recordar' => $request->boolean('recordar')] + $request->session()->get('2fa', []));
 
             return redirect()->route('2fa');
         }
 
-        return $this->entrar($request, $user, $request->boolean('recordar'));
+        return $this->entrar($request, $user, $recordar);
     }
 
-    /** Segundo paso: código de 6 dígitos enviado al correo, válido 10 minutos y con 5 intentos. */
+    /** Consulta Have I Been Pwned por k-anonimato: solo sale el inicio del hash SHA-1, nunca la contraseña. Si no responde, deja pasar. */
+    public static function clavesSeguras(): NotPwnedVerifier
+    {
+        return new NotPwnedVerifier(app(Http::class), 3);
+    }
+
+    /** Segundo paso: código de la app autenticadora o de 6 dígitos enviado al correo; 10 minutos y 5 intentos. */
     public function codigoForm(Request $request)
     {
         abort_unless($request->session()->has('2fa.id'), 404);
 
-        return view('auth.codigo', ['email' => User::find(session('2fa.id'))?->email]);
+        return view('auth.codigo', ['email' => User::find(session('2fa.id'))?->email, 'modo' => session('2fa.modo', 'correo')]);
     }
 
     public function verificarCodigo(Request $request)
@@ -58,24 +79,34 @@ class AuthController extends Controller
             return redirect()->route('login')->withErrors(['email' => 'El código venció o se agotaron los intentos. Ingresa de nuevo.']);
         }
         $request->validate(['codigo' => 'required|digits:6']);
-        if (! Hash::check($request->input('codigo'), $p['hash'])) {
+        $user = User::where('activo', true)->findOrFail($p['id']);
+        $paso = $p['modo'] === 'app' ? Totp::verificar($user->totp_secret, $request->input('codigo'), $user->totp_paso) : null;
+        if (! $paso && ($p['modo'] === 'app' || ! Hash::check($request->input('codigo'), $p['hash']))) {
             $request->session()->put('2fa.intentos', $p['intentos'] + 1);
             Bitacora::log('2fa_fallido', null, ['user_id' => $p['id']]);
 
             return back()->withErrors(['codigo' => 'Código incorrecto.']);
         }
+        if ($paso) {
+            $user->forceFill(['totp_paso' => $paso])->save();
+        }
         $request->session()->forget('2fa');
 
-        return $this->entrar($request, User::where('activo', true)->findOrFail($p['id']), $p['recordar']);
+        return $this->entrar($request, $user, $p['recordar']);
     }
 
+    /** También sirve si el administrador perdió el celular: el código al correo sigue siendo un segundo factor. */
     public function reenviarCodigo(Request $request)
     {
         $user = User::where('activo', true)->find(session('2fa.id'));
         abort_unless($user, 404);
+        if (session('2fa.modo') === 'app') {
+            Bitacora::log('2fa_correo_en_vez_de_app', null, ['user_id' => $user->id]);
+        }
+        $request->session()->put('2fa.modo', 'correo');
         $this->enviarCodigo($request, $user);
 
-        return back()->with('ok', 'Te enviamos un código nuevo.');
+        return back()->with('ok', 'Te enviamos un código a tu correo.');
     }
 
     private function enviarCodigo(Request $request, User $user): void
@@ -134,7 +165,7 @@ class AuthController extends Controller
         ]);
 
         $estado = Password::reset($request->only('email', 'password', 'password_confirmation', 'token'), function (User $user, string $clave) {
-            $user->forceFill(['password' => $clave, 'remember_token' => Str::random(60)])->save();
+            $user->forceFill(['password' => $clave, 'remember_token' => Str::random(60), 'debe_cambiar_clave' => false])->save();
             event(new PasswordReset($user));
         });
 

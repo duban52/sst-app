@@ -24,6 +24,24 @@
     @endif
 
     <section class="card">
+        <h2 class="mb-1 font-semibold">App autenticadora</h2>
+        <p class="mb-3 text-sm text-gray-600">
+            @if($user->autenticadorActivo()) Activa desde {{ $user->totp_activado_at->format('d/m/Y') }}: al ingresar te pedimos el código de 6 dígitos de la app.
+            @else Google Authenticator, Microsoft Authenticator o similar. {{ $user->requiereAutenticador() ? 'Obligatoria para tu rol.' : 'Más segura que el código al correo.' }} @endif
+        </p>
+        <div class="flex flex-wrap gap-2">
+            <a href="{{ route('seguridad.autenticador') }}" class="btn {{ $user->autenticadorActivo() ? 'btn-sec' : 'btn-primario' }}">{{ $user->autenticadorActivo() ? 'Cambiar de celular' : 'Configurar' }}</a>
+            @if($user->autenticadorActivo() && ! $user->requiereAutenticador())
+                <form method="POST" action="{{ route('seguridad.autenticador') }}" class="flex gap-2">@csrf @method('DELETE')
+                    <input name="actual" type="password" required class="campo" placeholder="Contraseña actual" autocomplete="current-password" aria-label="Contraseña actual para desactivar la app">
+                    <button class="btn btn-sec shrink-0">Desactivar</button>
+                </form>
+            @endif
+        </div>
+    </section>
+
+    @unless($user->requiereAutenticador())
+    <section class="card">
         <h2 class="mb-1 font-semibold">Verificación en dos pasos</h2>
         <p class="mb-3 text-sm text-gray-600">{{ $user->dos_factores ? 'Activa: al ingresar te pedimos un código que llega a tu correo.' : 'Además de la contraseña, te pedimos un código que llega a tu correo. Recomendada para administradores.' }}</p>
         <form method="POST" action="{{ route('perfil.2fa') }}" class="flex gap-2">@csrf
@@ -32,6 +50,7 @@
         </form>
         @error('actual')<p class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
     </section>
+    @endunless
 
     <section class="card">
         <h2 class="mb-3 font-semibold">Cambiar contraseña</h2>

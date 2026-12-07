@@ -22,9 +22,8 @@ class AppServiceProvider extends ServiceProvider
             URL::forceScheme('https');
         }
 
-        Password::defaults(fn () => app()->isProduction()
-            ? Password::min(10)->letters()->numbers()->uncompromised()
-            : Password::min(10)->letters()->numbers());
+        // Contraseñas nuevas: mínimo 10, letras y números, y que no aparezcan en filtraciones públicas (Have I Been Pwned, por k-anonimato).
+        Password::defaults(fn () => Password::min(10)->letters()->numbers()->uncompromised());
 
         RateLimiter::for('login', fn (Request $r) => [
             Limit::perMinute(5)->by(strtolower((string) $r->input('email')).'|'.$r->ip()),

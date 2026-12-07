@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'rol' => \App\Http\Middleware\Rol::class,
             'empresa' => \App\Http\Middleware\EmpresaActiva::class,
+            'seguridad' => \App\Http\Middleware\Seguridad::class,
         ]);
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn () => route('inicio'));

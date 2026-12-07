@@ -18,7 +18,14 @@ class DatabaseSeeder extends Seeder
     {
         $clave = env('SEED_PASSWORD', 'Demo.SST.2026');
         // Usuarios demo con la autorización de datos ya aceptada (en producción cada persona la acepta al primer ingreso).
-        User::creating(fn ($u) => $u->datos_aceptados_at ??= now());
+        User::creating(function ($u) {
+            $u->datos_aceptados_at ??= now();
+            // Administradores demo con la app autenticadora ya configurada con una clave conocida (solo demo, ver README).
+            if (in_array($u->rol, User::ROLES_AUTENTICADOR, true)) {
+                $u->totp_secret ??= env('SEED_TOTP', 'JBSWY3DPEHPK3PXP');
+                $u->totp_activado_at ??= now();
+            }
+        });
 
         User::create(['name' => 'Superadministrador', 'email' => 'super@sst.test', 'rol' => 'superadmin', 'password' => $clave]);
 

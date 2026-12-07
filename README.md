@@ -49,6 +49,9 @@ php artisan test
 
 El seeder crea INTERYA S.A.S con datos ficticios. Usuarios (contraseña `SEED_PASSWORD`, por defecto `Demo.SST.2026`):
 `super@sst.test`, `admin@sst.test`, `supervisor@sst.test`, `gerencia@sst.test`, `gestion@sst.test`, `tecnico@sst.test`, `tecnico2@sst.test`, `conductor@sst.test`.
+`super@sst.test` y `admin@sst.test` ingresan con app autenticadora (obligatoria para superadmin y admin SST); en la demo ya está configurada con la clave `SEED_TOTP` (por defecto `JBSWY3DPEHPK3PXP`), que se agrega a Google Authenticator como clave manual. En producción cada administrador la configura en su primer ingreso, después de un código al correo.
+
+Las contraseñas nuevas y las de cada ingreso se comparan con Have I Been Pwned por k-anonimato (solo sale el inicio del hash SHA-1). Si una aparece filtrada, la persona debe cambiarla antes de seguir. Si el servicio no responde, se deja pasar.
 Alertas de vencimientos a mano: `php artisan sst:alertas` (en producción las corre el cron del scheduler a las 7:00).
 **No ejecutar el seeder en producción.**
 

@@ -11,7 +11,10 @@ use App\Models\Vehiculo;
 use App\Notifications\CodigoAcceso;
 use App\Notifications\RestablecerClave;
 use App\Notifications\VencimientosProximos;
+use App\Support\Totp;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -226,6 +229,71 @@ class SstTest extends TestCase
         $this->assertGuest();
         $this->post(route('2fa'), ['codigo' => $codigo])->assertRedirect(route('inicio'));
         $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_administrador_ingresa_con_app_autenticadora_y_un_codigo_no_se_reutiliza(): void
+    {
+        Notification::fake();
+        [, $user] = $this->escenario('admin_sst');
+        $codigo = Totp::codigo($user->totp_secret, intdiv(now()->timestamp, 30));
+
+        $this->post(route('login'), ['email' => $user->email, 'password' => 'Clave.12345'])->assertRedirect(route('2fa'));
+        Notification::assertNothingSent();
+        $this->get(route('2fa'))->assertSee('app autenticadora');
+        $this->post(route('2fa'), ['codigo' => $codigo])->assertRedirect(route('inicio'));
+        $this->assertAuthenticatedAs($user);
+        $this->get(route('inicio'))->assertOk();
+
+        // El mismo código no sirve dos veces, aunque siga en su ventana de 30 segundos.
+        $this->post(route('logout'));
+        $this->post(route('login'), ['email' => $user->email, 'password' => 'Clave.12345']);
+        $this->post(route('2fa'), ['codigo' => $codigo])->assertSessionHasErrors('codigo');
+        $this->assertGuest();
+
+        // Sin el celular, el código puede llegar al correo.
+        $this->post(route('2fa.reenviar'));
+        Notification::assertSentTo($user, CodigoAcceso::class);
+    }
+
+    public function test_administrador_sin_app_entra_con_correo_y_debe_configurarla(): void
+    {
+        Notification::fake();
+        [, $user] = $this->escenario('admin_sst');
+        $user->forceFill(['totp_secret' => null, 'totp_activado_at' => null])->save();
+
+        $this->post(route('login'), ['email' => $user->email, 'password' => 'Clave.12345'])->assertRedirect(route('2fa'));
+        $correo = null;
+        Notification::assertSentTo($user, CodigoAcceso::class, function ($n) use (&$correo) {
+            $correo = $n->codigo;
+
+            return true;
+        });
+        $this->post(route('2fa'), ['codigo' => $correo]);
+        $this->get(route('inicio'))->assertRedirect(route('seguridad.autenticador'));
+        $this->get(route('seguridad.autenticador'))->assertOk()->assertSee('<svg', false);
+        $secreto = session('totp_nuevo');
+        $this->post(route('seguridad.autenticador'), ['codigo' => '000000' === Totp::codigo($secreto, intdiv(now()->timestamp, 30)) ? '111111' : '000000'])->assertSessionHasErrors('codigo');
+        $this->post(route('seguridad.autenticador'), ['codigo' => Totp::codigo($secreto, intdiv(now()->timestamp, 30))])->assertRedirect(route('inicio'));
+        $this->assertTrue($user->fresh()->autenticadorActivo());
+        $this->assertSame($secreto, $user->fresh()->totp_secret);
+        $this->get(route('inicio'))->assertOk();
+    }
+
+    public function test_contrasena_filtrada_obliga_a_cambiarla(): void
+    {
+        [, $user] = $this->escenario();
+        $hash = strtoupper(sha1('Clave.12345'));
+        Http::swap(new HttpFactory);
+        Http::fake(['api.pwnedpasswords.com/range/'.substr($hash, 0, 5) => Http::response(substr($hash, 5).":42\r\n", 200), '*' => Http::response('', 200)]);
+
+        $this->post(route('login'), ['email' => $user->email, 'password' => 'Clave.12345'])->assertRedirect(route('inicio'));
+        $this->assertTrue($user->fresh()->debe_cambiar_clave);
+        $this->get(route('inicio'))->assertRedirect(route('seguridad.clave'));
+        // La nueva tampoco puede estar filtrada.
+        $this->put(route('seguridad.clave'), ['actual' => 'Clave.12345', 'password' => 'Clave.12345', 'password_confirmation' => 'Clave.12345'])->assertSessionHasErrors('password');
+        $this->put(route('seguridad.clave'), ['actual' => 'Clave.12345', 'password' => 'Otra.Clave.987', 'password_confirmation' => 'Otra.Clave.987'])->assertRedirect(route('inicio'));
+        $this->assertFalse($user->fresh()->debe_cambiar_clave);
+        $this->get(route('inicio'))->assertOk();
     }
 
     public function test_formato_llenado_sin_conexion_guarda_su_fecha_real(): void

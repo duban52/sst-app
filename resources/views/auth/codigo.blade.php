@@ -3,7 +3,11 @@
 @section('contenido')
 <form method="POST" action="{{ route('2fa') }}" class="space-y-4">
     @csrf
-    <p class="text-sm text-gray-700">Enviamos un código de 6 dígitos a <b>{{ $email }}</b>. Vence en 10 minutos.</p>
+    @if($modo === 'app')
+        <p class="text-sm text-gray-700">Escribe el código de 6 dígitos que muestra tu app autenticadora (Google Authenticator, Microsoft Authenticator o similar).</p>
+    @else
+        <p class="text-sm text-gray-700">Enviamos un código de 6 dígitos a <b>{{ $email }}</b>. Vence en 10 minutos.</p>
+    @endif
     <div>
         <label class="etiqueta" for="codigo">Código</label>
         <input id="codigo" name="codigo" required autofocus inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" class="campo text-center text-2xl tracking-[0.5em]">
@@ -12,6 +16,6 @@
     <button class="btn btn-primario w-full">Verificar</button>
 </form>
 <form method="POST" action="{{ route('2fa.reenviar') }}" class="mt-3 text-center">@csrf
-    <button class="text-sm text-marca-600 underline">Enviar otro código</button>
+    <button class="text-sm text-marca-600 underline">{{ $modo === 'app' ? '¿No tienes el celular? Enviar un código a mi correo' : 'Enviar otro código' }}</button>
 </form>
 @endsection

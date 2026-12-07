@@ -23,11 +23,14 @@ class User extends Authenticatable
         'auditor' => 'Consulta / auditor',
     ];
 
-    protected $attributes = ['activo' => true, 'rol' => 'operativo', 'dos_factores' => false];
+    protected $attributes = ['activo' => true, 'rol' => 'operativo', 'dos_factores' => false, 'debe_cambiar_clave' => false];
 
     protected $fillable = ['name', 'email', 'password', 'rol', 'activo', 'empresa_id'];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'totp_secret'];
+
+    /** Roles que deben usar app autenticadora: administran toda la información de una o varias empresas. */
+    public const ROLES_AUTENTICADOR = ['superadmin', 'admin_sst'];
 
     protected function casts(): array
     {
@@ -38,6 +41,9 @@ class User extends Authenticatable
             'password' => 'hashed',
             'activo' => 'boolean',
             'dos_factores' => 'boolean',
+            'totp_secret' => 'encrypted',
+            'totp_activado_at' => 'datetime',
+            'debe_cambiar_clave' => 'boolean',
         ];
     }
 
@@ -49,6 +55,16 @@ class User extends Authenticatable
     public function trabajador()
     {
         return $this->hasOne(Trabajador::class);
+    }
+
+    public function requiereAutenticador(): bool
+    {
+        return in_array($this->rol, self::ROLES_AUTENTICADOR, true);
+    }
+
+    public function autenticadorActivo(): bool
+    {
+        return isset($this->attributes['totp_activado_at'], $this->attributes['totp_secret']);
     }
 
     public function esRol(string ...$roles): bool
