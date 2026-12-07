@@ -15,6 +15,11 @@ aprobación, publicación y confirmación de lectura; nada se borra), plan anual
 peligros GTC 45 (NP, NR y aceptabilidad calculados), matriz legal precargada con 19 normas y registro de capacitaciones
 con asistencia firmada. Todo formato y listado se exporta a Excel y PDF.
 
+Fase 4: salud y eventos. Reporte de accidentes, incidentes y condiciones inseguras desde el celular (aviso por correo a SST),
+FURAT en 2 días hábiles, investigación en 15 días con equipo investigador (Res. 1401), acciones y cierre; evaluaciones médicas
+ocupacionales (Res. 1843 de 2025) con restricciones cifradas; brigada y simulacros; COPASST, vigía y comité de convivencia con
+actas firmadas y quejas confidenciales que solo ve el comité; contratistas con vencimientos; acciones desde inspecciones.
+
 Stack: Laravel 13, PHP 8.3+, MySQL 8, Tailwind 4 + Alpine (Vite).
 
 ## Desarrollo (Laragon)

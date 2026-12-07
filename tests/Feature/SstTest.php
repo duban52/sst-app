@@ -379,4 +379,75 @@ class SstTest extends TestCase
             }
         }
     }
+
+    public function test_accidente_se_reporta_investiga_y_cierra_con_sus_acciones(): void
+    {
+        Notification::fake();
+        [$empresa, $op, $t] = $this->escenario('operativo');
+        $admin = User::create(['empresa_id' => $empresa->id, 'name' => 'Laura SST', 'email' => 'sst@x.test', 'rol' => 'admin_sst', 'password' => 'Clave.12345']);
+        $otro = User::create(['empresa_id' => $empresa->id, 'name' => 'Otro', 'email' => 'otro@x.test', 'rol' => 'operativo', 'password' => 'Clave.12345']);
+        $t2 = (new Trabajador(['cedula' => '777', 'nombre' => 'Jefe', 'activo' => true]))->forceFill(['empresa_id' => $empresa->id]);
+        $t2->save();
+
+        $this->actingAs($op)->post(route('eventos.store'), ['tipo' => 'accidente', 'ocurrido_at' => now()->subHour()->format('Y-m-d\TH:i'),
+            'lugar' => 'Poste calle 10', 'descripcion' => 'Resbaló de la escalera'])->assertSessionHasErrors('trabajador_id');
+        $this->actingAs($op)->post(route('eventos.store'), ['tipo' => 'accidente', 'ocurrido_at' => now()->subHour()->format('Y-m-d\TH:i'), 'trabajador_id' => $t->id,
+            'lugar' => 'Poste calle 10', 'descripcion' => 'Resbaló de la escalera', 'lesion' => 'Esguince', 'parte_cuerpo' => 'Tobillo'])->assertRedirect();
+        $e = \App\Models\Evento::sole();
+        Notification::assertSentTo($admin, \App\Notifications\EventoReportado::class);
+        $this->actingAs($otro)->get(route('eventos.show', $e))->assertForbidden();
+        $this->actingAs($op)->put(route('eventos.furat', $e), ['furat_radicado' => '1', 'furat_at' => today()->toDateString()])->assertForbidden();
+
+        $this->actingAs($admin)->post(route('eventos.cerrar', $e))->assertSessionHas('error');
+        $this->actingAs($admin)->put(route('eventos.furat', $e), ['furat_radicado' => 'ARL-123', 'furat_at' => today()->toDateString()])->assertSessionHasNoErrors();
+        $inv = ['equipo' => [$t->id], 'causas_inmediatas' => 'Escalera sin amarre', 'causas_basicas' => 'Falta de supervisión', 'conclusiones' => 'Reforzar el procedimiento', 'dias_incapacidad' => 3];
+        $this->actingAs($admin)->put(route('eventos.investigar', $e), $inv)->assertSessionHasErrors('equipo');
+        $this->actingAs($admin)->put(route('eventos.investigar', $e), ['equipo' => [$t->id, $t2->id]] + $inv)->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post(route('eventos.accion', $e), ['descripcion' => 'Amarrar la escalera siempre', 'tipo' => 'correctiva', 'fecha_limite' => today()->addWeek()->toDateString()]);
+        $accion = \App\Models\Accion::sole();
+        $this->actingAs($admin)->post(route('eventos.cerrar', $e))->assertSessionHas('error');
+        $this->actingAs($admin)->put(route('matrices.update', ['acciones', $accion->id]), ['origen' => 'accidente', 'tipo' => 'correctiva',
+            'descripcion' => $accion->descripcion, 'estado' => 'cerrada', 'cierre' => 'Se capacitó y se verificó en campo']);
+        $this->actingAs($admin)->post(route('eventos.cerrar', $e))->assertSessionHas('ok');
+        $this->assertSame('cerrado', $e->fresh()->estado);
+        $this->assertSame(3, $e->fresh()->dias_incapacidad);
+        foreach (['excel', 'pdf'] as $f) {
+            $this->actingAs($admin)->get(route('eventos.informe', [$e, $f]))->assertOk();
+            $this->actingAs($admin)->get(route('eventos.exportar', $f))->assertOk();
+        }
+    }
+
+    public function test_evaluacion_medica_actualiza_vencimiento_y_cifra_restricciones(): void
+    {
+        [$empresa, $op, $t] = $this->escenario('operativo');
+        $gh = User::create(['empresa_id' => $empresa->id, 'name' => 'GH', 'email' => 'gh@x.test', 'rol' => 'gestion_humana', 'password' => 'Clave.12345']);
+        $datos = ['trabajador_id' => $t->id, 'tipo' => 'periodico', 'fecha' => today()->toDateString(), 'concepto' => 'apto_restricciones', 'proximo' => today()->addYear()->toDateString()];
+        $this->actingAs($gh)->post(route('examenes.store'), $datos)->assertSessionHasErrors('restricciones');
+        $this->actingAs($gh)->post(route('examenes.store'), $datos + ['restricciones' => 'No levantar más de 15 kg'])->assertSessionHasNoErrors();
+        $this->assertSame(today()->addYear()->toDateString(), $t->fresh()->examen_medico_vence->toDateString());
+        $this->assertStringNotContainsString('15 kg', \Illuminate\Support\Facades\DB::table('examenes')->value('restricciones'));
+        $this->actingAs($gh)->get(route('examenes.index'))->assertOk()->assertSee('No levantar más de 15 kg');
+        $this->actingAs($op)->get(route('examenes.index'))->assertForbidden();
+        $this->actingAs($gh)->get(route('examenes.exportar', 'excel'))->assertOk();
+    }
+
+    public function test_queja_de_convivencia_solo_la_ve_el_comite(): void
+    {
+        [$empresa, $op] = $this->escenario('operativo');
+        $admin = User::create(['empresa_id' => $empresa->id, 'name' => 'SST', 'email' => 'sst@x.test', 'rol' => 'admin_sst', 'password' => 'Clave.12345']);
+        $miembro = User::create(['empresa_id' => $empresa->id, 'name' => 'Comité', 'email' => 'cc@x.test', 'rol' => 'operativo', 'password' => 'Clave.12345']);
+        $tm = (new Trabajador(['cedula' => '888', 'nombre' => 'Comité', 'activo' => true]))->forceFill(['empresa_id' => $empresa->id, 'user_id' => $miembro->id]);
+        $tm->save();
+        $this->actingAs($admin)->post(route('matrices.store', 'comites'), ['comite' => 'convivencia', 'trabajador_id' => $tm->id, 'rol' => 'presidente',
+            'representa' => 'trabajadores', 'principal' => 1, 'desde' => today()->toDateString()])->assertSessionHasNoErrors();
+
+        $this->actingAs($op)->post(route('quejas.store'), ['involucrados' => 'Jefe de cuadrilla', 'descripcion' => 'Gritos frecuentes', 'anonima' => 1])->assertRedirect();
+        $q = \App\Models\Queja::sole();
+        $this->assertNull($q->user_id);
+        $this->actingAs($admin)->get(route('quejas.index'))->assertForbidden();
+        $this->actingAs($miembro)->get(route('quejas.index'))->assertOk()->assertSee('Gritos frecuentes');
+        $this->actingAs($miembro)->put(route('quejas.update', $q), ['estado' => 'cerrada'])->assertSessionHasErrors('seguimiento');
+        $this->actingAs($miembro)->put(route('quejas.update', $q), ['estado' => 'cerrada', 'seguimiento' => 'Conciliado'])->assertSessionHasNoErrors();
+        $this->assertNotNull($q->fresh()->cerrada_at);
+    }
 }

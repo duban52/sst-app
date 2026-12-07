@@ -42,6 +42,8 @@ class MatrizController extends Controller
     {
         $def = Matrices::def($tipo);
         $fila = new $def['modelo'];
+        // Prellenado desde otro módulo (p. ej. una acción desde una inspección): solo campos de la matriz.
+        $fila->fill(array_filter($request->only(array_keys($def['campos'])), 'is_string'));
         if (isset($def['campos']['anio'])) {
             $fila->anio = (int) $request->query('anio', now()->year);
         }
@@ -115,7 +117,7 @@ class MatrizController extends Controller
                 'text' => ['string', 'max:255'],
                 'textarea' => ['string', 'max:5000'],
                 'select' => [Rule::in(array_map('strval', array_keys($c[2])))],
-                'number' => ['integer', 'min:0', $n === 'anio' ? 'between:2000,2100' : 'max:100000'],
+                'number' => ['numeric', 'min:0', $n === 'anio' ? 'between:2000,2100' : 'max:100000'],
                 'date' => ['date'],
                 'bool' => ['boolean'],
                 'trabajador' => [Rule::exists('trabajadores', 'id')->where('empresa_id', Tenant::id())],

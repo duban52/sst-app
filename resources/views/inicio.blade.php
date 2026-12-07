@@ -59,6 +59,23 @@
         </section>
     @endif
 
+    <a href="{{ route('eventos.create') }}" class="card flex items-center justify-between gap-2 bg-red-50 text-red-800 ring-red-200">
+        <span class="font-semibold">⚠️ Reportar incidente, accidente o condición insegura</span><span aria-hidden="true">→</span>
+    </a>
+
+    @if($eventosAbiertos->isNotEmpty())
+        <section class="card ring-2 ring-red-300">
+            <h2 class="mb-2 font-semibold">Eventos por gestionar</h2>
+            @foreach($eventosAbiertos as $e)
+                <a href="{{ route('eventos.show', $e) }}" class="flex items-center justify-between gap-2 border-t border-gray-100 py-2 text-sm">
+                    <span>{{ \App\Models\Evento::TIPOS[$e->tipo] }}@if($e->trabajador) · {{ $e->trabajador->nombre }}@endif · {{ $e->ocurrido_at->format('d/m') }}</span>
+                    <span class="shrink-0 text-xs {{ ($e->esAccidente() && !$e->furat_at && $e->furatLimite()->isPast()) || (!$e->investigado_at && $e->tipo !== 'condicion' && $e->investigacionLimite()->isPast()) ? 'text-red-700' : 'text-amber-700' }}">
+                        {{ $e->esAccidente() && !$e->furat_at ? 'FURAT hasta '.$e->furatLimite()->format('d/m') : ($e->tipo !== 'condicion' && !$e->investigado_at ? 'Investigar hasta '.$e->investigacionLimite()->format('d/m') : 'Cerrar acciones') }}</span>
+                </a>
+            @endforeach
+        </section>
+    @endif
+
     @if($porLeer->isNotEmpty())
         <section class="card ring-2 ring-amber-400">
             <h2 class="mb-2 font-semibold">Tienes {{ $porLeer->count() }} {{ $porLeer->count() === 1 ? 'documento' : 'documentos' }} por leer</h2>

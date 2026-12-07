@@ -82,6 +82,17 @@ class DatabaseSeeder extends Seeder
             (new \App\Models\Actividad(compact('actividad', 'ciclo', 'estandar', 'mes') + ['anio' => now()->year, 'estado' => $mes < now()->month ? 'ejecutada' : 'programada',
                 'fecha_ejecucion' => $mes < now()->month ? now()->setMonth($mes)->toDateString() : null]))->forceFill(['empresa_id' => $empresa->id])->save();
         }
+        // Fase 4: brigada, comités y un contratista de ejemplo.
+        $crear = fn ($modelo, $datos) => (new $modelo($datos))->forceFill(['empresa_id' => $empresa->id])->save();
+        $crear(\App\Models\Brigadista::class, ['trabajador_id' => $t[1]->id, 'funcion' => 'primeros_auxilios', 'curso_fecha' => now()->subMonths(10), 'curso_vence' => now()->addMonths(2)]);
+        $crear(\App\Models\Brigadista::class, ['trabajador_id' => $t[3]->id, 'funcion' => 'contra_incendio', 'curso_fecha' => now()->subYears(2), 'curso_vence' => now()->subDays(10)]);
+        foreach ([['copasst', 0, 'presidente', 'empleador'], ['copasst', 3, 'secretario', 'trabajadores'], ['convivencia', 1, 'presidente', 'trabajadores'], ['convivencia', 2, 'miembro', 'empleador']]
+                 as [$comite, $i, $rol, $representa]) {
+            $crear(\App\Models\ComiteMiembro::class, ['comite' => $comite, 'trabajador_id' => $t[$i]->id, 'rol' => $rol, 'representa' => $representa, 'principal' => true,
+                'desde' => now()->subYear(), 'hasta' => now()->addYear()]);
+        }
+        $crear(\App\Models\Contratista::class, ['nombre' => 'Redes y Torres Ficticias S.A.S', 'nit' => '900000001', 'actividad' => 'Tendido de fibra óptica',
+            'arl' => 'SURA', 'trabajadores' => 6, 'contrato_fin' => now()->addMonths(6), 'arl_vence' => now()->addDays(20), 'poliza_vence' => now()->addMonths(8), 'sgsst_puntaje' => 78.5]);
         session()->forget('empresa_id');
     }
 }

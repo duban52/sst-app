@@ -24,7 +24,8 @@ class DashboardController extends Controller
         $preopHoy = Registro::where('user_id', $user->id)->where('clave', 'like', 'preop_%')->whereDate('created_at', today())->exists();
 
         $porLeer = \App\Models\Documento::pendientesDeLeer($user)->get();
-        $datos = compact('misFirmas', 'misRegistros', 'miVehiculo', 'preopHoy', 'yo', 'porLeer');
+        $eventosAbiertos = $user->esRol('admin_sst') ? \App\Models\Evento::where('estado', '!=', 'cerrado')->with('trabajador')->oldest('ocurrido_at')->get() : collect();
+        $datos = compact('misFirmas', 'misRegistros', 'miVehiculo', 'preopHoy', 'yo', 'porLeer', 'eventosAbiertos');
 
         if ($user->esRol('gerencia', 'admin_sst', 'supervisor', 'auditor')) {
             $vehiculos = Vehiculo::where('activo', true)->get();

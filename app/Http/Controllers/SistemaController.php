@@ -39,6 +39,20 @@ class SistemaController extends Controller
                 $acciones->filter(fn ($a) => $a->fecha_limite?->isPast())->count().' vencidas'],
         ];
 
+        // Fase 4: salud, eventos, emergencias, comités y contratistas.
+        $anio = \App\Models\Evento::whereYear('ocurrido_at', now()->year)->get();
+        $tarjetas[] = ['Incidentes y accidentes', route('eventos.index'), $anio->whereIn('tipo', \App\Models\Evento::ACCIDENTES)->count().' accidentes',
+            $anio->where('tipo', 'incidente')->count().' incidentes este año · '.\App\Models\Evento::where('estado', '!=', 'cerrado')->count().' casos abiertos'];
+        $tarjetas[] = ['Brigada de emergencias', route('matrices.index', 'brigada'), \App\Models\Brigadista::count().' brigadistas',
+            Registro::where('clave', 'simulacro')->whereYear('created_at', now()->year)->count().' simulacros este año'];
+        $tarjetas[] = ['Simulacros', route('registros.index', 'simulacros'), Registro::where('clave', 'simulacro')->count(), 'registrados'];
+        $tarjetas[] = ['Comités', route('matrices.index', 'comites'), \App\Models\ComiteMiembro::count().' miembros',
+            Registro::where('clave', 'acta_comite')->whereYear('created_at', now()->year)->count().' actas este año'];
+        $tarjetas[] = ['Actas de comités', route('registros.index', 'actas'), Registro::where('clave', 'acta_comite')->count(), 'registradas'];
+        $contratistas = \App\Models\Contratista::where('estado', 'activo')->get();
+        $tarjetas[] = ['Contratistas', route('matrices.index', 'contratistas'), $contratistas->count().' activos',
+            $contratistas->filter(fn ($k) => ($v = $k->proximoVencimiento()) && $v[1]->isPast())->count().' con documentos vencidos'];
+
         return view('sistema', compact('tarjetas'));
     }
 }

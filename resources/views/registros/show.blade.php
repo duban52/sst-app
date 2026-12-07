@@ -32,6 +32,10 @@
                     <li><span class="{{ $a['critico'] ? 'font-semibold text-red-700' : '' }}">{{ $a['label'] }}: {{ $a['valor'] }}</span> @if($a['obs'])— {{ $a['obs'] }}@endif</li>
                 @endforeach
             </ul>
+            @if(auth()->user()->esRol('admin_sst'))
+                <a href="{{ route('matrices.create', ['acciones', 'origen' => 'inspeccion', 'origen_detalle' => $r->titulo().' No. '.$r->id, 'descripcion' => collect($r->alertas)->map(fn ($a) => "Corregir: {$a['label']} ({$a['valor']})")->implode('; ')]) }}"
+                   class="mt-2 inline-block text-sm text-marca-600 underline">Crear acción correctiva con estas novedades</a>
+            @endif
         </div>
     @endif
 

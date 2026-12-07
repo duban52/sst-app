@@ -15,7 +15,7 @@ use App\Models\RequisitoLegal;
  */
 class Matrices
 {
-    public const TIPOS = ['peligros', 'legal', 'plan', 'acciones'];
+    public const TIPOS = ['peligros', 'legal', 'plan', 'acciones', 'brigada', 'comites', 'contratistas'];
 
     private const SN = ['Si' => 'Sí', 'No' => 'No'];
 
@@ -168,5 +168,89 @@ class Matrices
                 ['Cerradas', $f->where('estado', 'cerrada')->count(), ''],
             ],
         ];
+    }
+    private static function brigada(): array
+    {
+        $f = \App\Models\Brigadista::FUNCIONES;
+
+        return [
+            'modelo' => \App\Models\Brigadista::class, 'titulo' => 'Brigada de emergencias', 'singular' => 'brigadista', 'codigo' => 'FT-SST-BRI',
+            'ayuda' => 'Integrantes de la brigada y vigencia de su entrenamiento (Decreto 1072, 2.2.4.6.25). Los simulacros se registran en Simulacros.',
+            'campos' => [
+                'trabajador_id' => ['Trabajador', 'trabajador', null, true], 'funcion' => ['Función', 'select', $f, true], 'sede' => ['Sede o turno', 'text'],
+                'curso_fecha' => ['Último entrenamiento', 'date'], 'curso_vence' => ['Entrenamiento vence', 'date'],
+            ],
+            'columnas' => [
+                'Brigadista' => fn ($b) => $b->trabajador->nombre, 'Cargo' => fn ($b) => $b->trabajador->cargo, 'Teléfono' => fn ($b) => $b->trabajador->telefono,
+                'Función' => fn ($b) => $f[$b->funcion], 'Sede' => fn ($b) => $b->sede, 'Entrenamiento' => fn ($b) => $b->curso_fecha, 'Vence' => fn ($b) => $b->curso_vence,
+            ],
+            'tarjeta' => fn ($b) => [$b->trabajador->nombre, $f[$b->funcion].($b->sede ? " · {$b->sede}" : ''),
+                $b->curso_vence ? 'Vence '.$b->curso_vence->format('d/m/Y') : 'Sin entrenamiento', self::color($b->curso_vence)],
+            'consulta' => fn ($q) => $q->with('trabajador')->orderBy('funcion')->get(),
+            'resumen' => fn ($x) => [['Brigadistas', $x->count(), ''], ['Entrenamiento vencido', $x->filter(fn ($b) => ! $b->curso_vence || $b->curso_vence->isPast())->count(), 'o sin registrar']],
+        ];
+    }
+
+    private static function comites(): array
+    {
+        $c = \App\Models\ComiteMiembro::COMITES;
+        $r = \App\Models\ComiteMiembro::ROLES;
+        $rep = ['empleador' => 'Del empleador', 'trabajadores' => 'De los trabajadores'];
+
+        return [
+            'modelo' => \App\Models\ComiteMiembro::class, 'titulo' => 'Comités: COPASST, vigía y convivencia', 'singular' => 'miembro', 'codigo' => 'FT-SST-COM',
+            'ayuda' => 'Periodo de 2 años. COPASST (Res. 2013 de 1986) o vigía si hay menos de 10 trabajadores; comité de convivencia (Res. 652 de 2012). Las actas se registran en Actas de comités.',
+            'campos' => [
+                'comite' => ['Comité', 'select', $c, true], 'trabajador_id' => ['Trabajador', 'trabajador', null, true], 'rol' => ['Rol', 'select', $r, true],
+                'representa' => ['Representa a', 'select', $rep, true], 'principal' => ['Es principal (si no, suplente)', 'bool'],
+                'desde' => ['Desde', 'date', null, true], 'hasta' => ['Hasta', 'date'],
+            ],
+            'columnas' => [
+                'Comité' => fn ($m) => $c[$m->comite], 'Nombre' => fn ($m) => $m->trabajador->nombre, 'Cargo' => fn ($m) => $m->trabajador->cargo, 'Rol' => fn ($m) => $r[$m->rol],
+                'Representa' => fn ($m) => $rep[$m->representa], 'Principal' => fn ($m) => $m->principal ? 'Principal' : 'Suplente', 'Desde' => fn ($m) => $m->desde, 'Hasta' => fn ($m) => $m->hasta,
+            ],
+            'tarjeta' => fn ($m) => [$m->trabajador->nombre, $c[$m->comite].' · '.$r[$m->rol].' · '.$rep[$m->representa].($m->principal ? '' : ' · suplente'),
+                $m->hasta ? 'Hasta '.$m->hasta->format('d/m/Y') : 'Vigente', self::color($m->hasta)],
+            'consulta' => fn ($q) => $q->with('trabajador')->orderBy('comite')->orderBy('rol')->get(),
+            'resumen' => fn ($x) => collect($c)->map(fn ($l, $k) => [$l, $x->where('comite', $k)->count(), 'miembros'])->values()->all(),
+        ];
+    }
+
+    private static function contratistas(): array
+    {
+        return [
+            'modelo' => \App\Models\Contratista::class, 'titulo' => 'Contratistas', 'singular' => 'contratista', 'codigo' => 'FT-SST-CON',
+            'ayuda' => 'Verificar antes del ingreso la afiliación a la ARL de su personal y su SG-SST (Decreto 1072, 2.2.4.6.28).',
+            'campos' => [
+                'nombre' => ['Razón social', 'text', null, true], 'nit' => ['NIT', 'text', null, true], 'actividad' => ['Actividad u objeto del contrato', 'text', null, true],
+                'contacto' => ['Contacto', 'text'], 'telefono' => ['Teléfono', 'text'], 'arl' => ['ARL', 'text'], 'trabajadores' => ['Trabajadores en la empresa', 'number'],
+                'contrato_fin' => ['Fin del contrato', 'date'], 'arl_vence' => ['Afiliación ARL vigente hasta', 'date'], 'poliza_vence' => ['Póliza vigente hasta', 'date'],
+                'sgsst_puntaje' => ['Puntaje de su autoevaluación 0312 (%)', 'number'], 'estado' => ['Estado', 'select', ['activo' => 'Activo', 'inactivo' => 'Inactivo'], true],
+                'observaciones' => ['Observaciones', 'textarea'],
+            ],
+            'columnas' => [
+                'Contratista' => fn ($k) => $k->nombre, 'NIT' => fn ($k) => $k->nit, 'Actividad' => fn ($k) => $k->actividad, 'Contacto' => fn ($k) => $k->contacto,
+                'Teléfono' => fn ($k) => $k->telefono, 'ARL' => fn ($k) => $k->arl, 'Trabajadores' => fn ($k) => $k->trabajadores, 'Contrato hasta' => fn ($k) => $k->contrato_fin,
+                'ARL hasta' => fn ($k) => $k->arl_vence, 'Póliza hasta' => fn ($k) => $k->poliza_vence, 'SG-SST (%)' => fn ($k) => $k->sgsst_puntaje, 'Estado' => fn ($k) => ucfirst($k->estado),
+            ],
+            'pdf' => ['Contratista', 'NIT', 'Actividad', 'ARL', 'Contrato hasta', 'ARL hasta', 'Póliza hasta', 'SG-SST (%)'],
+            'tarjeta' => function ($k) {
+                $v = $k->proximoVencimiento();
+
+                return [$k->nombre, "NIT {$k->nit} · {$k->actividad}", $k->estado === 'inactivo' ? 'Inactivo' : ($v ? "{$v[0]} vence ".$v[1]->format('d/m/Y') : 'Sin fechas'),
+                    $k->estado === 'inactivo' ? 'gray' : self::color($v[1] ?? null)];
+            },
+            'consulta' => fn ($q) => $q->orderBy('estado')->orderBy('nombre')->get(),
+            'resumen' => fn ($x) => [['Activos', $x->where('estado', 'activo')->count(), ''],
+                ['Con documentos vencidos', $x->where('estado', 'activo')->filter(fn ($k) => ($v = $k->proximoVencimiento()) && $v[1]->isPast())->count(), '']],
+        ];
+    }
+
+    /** Rojo si ya venció, ámbar si vence en 30 días, verde si no; gris sin fecha. */
+    private static function color($fecha): string
+    {
+        return match (true) {
+            ! $fecha => 'gray', $fecha->isPast() && ! $fecha->isToday() => 'red', $fecha->lte(today()->addDays(30)) => 'amber', default => 'green',
+        };
     }
 }

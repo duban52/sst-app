@@ -8,6 +8,9 @@ use App\Http\Controllers\DocumentoController;
 use App\Http\Controllers\MatrizController;
 use App\Http\Controllers\SistemaController;
 use App\Http\Controllers\EmpresaController;
+use App\Http\Controllers\EventoController;
+use App\Http\Controllers\ExamenController;
+use App\Http\Controllers\QuejaController;
 use App\Http\Controllers\ExportarController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\PlantillaController;
@@ -91,6 +94,31 @@ Route::middleware('auth')->group(function () {
         Route::get('documentos/{documento}', [DocumentoController::class, 'show'])->whereNumber('documento')->name('documentos.show');
         Route::get('documentos/{documento}/descargar', [DocumentoController::class, 'descargar'])->name('documentos.descargar');
         Route::post('documentos/{documento}/leer', [DocumentoController::class, 'leer'])->name('documentos.leer');
+
+        // Fase 4: eventos (todos reportan; SST investiga y cierra), evaluaciones médicas y quejas de convivencia.
+        Route::get('eventos', [EventoController::class, 'index'])->name('eventos.index');
+        Route::get('eventos/reportar', [EventoController::class, 'create'])->name('eventos.create');
+        Route::post('eventos', [EventoController::class, 'store'])->middleware('throttle:10,1')->name('eventos.store');
+        Route::get('eventos/exportar/{formato}', [EventoController::class, 'exportar'])->name('eventos.exportar');
+        Route::get('eventos/{evento}', [EventoController::class, 'show'])->whereNumber('evento')->name('eventos.show');
+        Route::get('eventos/{evento}/informe/{formato}', [EventoController::class, 'informe'])->name('eventos.informe');
+        Route::middleware('rol:admin_sst')->group(function () {
+            Route::put('eventos/{evento}/furat', [EventoController::class, 'furat'])->name('eventos.furat');
+            Route::put('eventos/{evento}/investigacion', [EventoController::class, 'investigar'])->name('eventos.investigar');
+            Route::post('eventos/{evento}/acciones', [EventoController::class, 'accion'])->name('eventos.accion');
+            Route::post('eventos/{evento}/cerrar', [EventoController::class, 'cerrar'])->name('eventos.cerrar');
+            Route::get('eventos/{evento}/soporte', [EventoController::class, 'soporte'])->name('eventos.soporte');
+        });
+        Route::middleware('rol:admin_sst,gestion_humana')->group(function () {
+            Route::get('examenes/exportar/{formato}', [ExamenController::class, 'exportar'])->name('examenes.exportar');
+            Route::resource('examenes', ExamenController::class)->except(['show', 'destroy'])->parameters(['examenes' => 'examen']);
+            Route::get('examenes/{examen}/soporte', [ExamenController::class, 'soporte'])->name('examenes.soporte');
+        });
+        Route::get('convivencia/queja', [QuejaController::class, 'create'])->name('quejas.create');
+        Route::post('convivencia/queja', [QuejaController::class, 'store'])->middleware('throttle:5,1')->name('quejas.store');
+        Route::get('convivencia/quejas', [QuejaController::class, 'index'])->name('quejas.index');
+        Route::put('convivencia/quejas/{queja}', [QuejaController::class, 'update'])->name('quejas.update');
+        Route::get('convivencia/quejas/exportar/{formato}', [QuejaController::class, 'exportar'])->name('quejas.exportar');
 
         Route::get('exportar/trabajadores/{formato}', [ExportarController::class, 'trabajadores'])->middleware('rol:admin_sst,gerencia,auditor')->name('exportar.trabajadores');
         Route::get('exportar/vehiculos/{formato}', [ExportarController::class, 'vehiculos'])->middleware('rol:admin_sst,supervisor,gerencia,auditor')->name('exportar.vehiculos');

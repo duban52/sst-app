@@ -41,6 +41,15 @@
                 @if($u->esRol('admin_sst', 'gerencia', 'auditor'))
                     <a class="block rounded-lg px-3 py-2 font-semibold hover:bg-gray-100" href="{{ route('sistema') }}">Sistema de gestión</a>
                 @endif
+                <a class="block rounded-lg px-3 py-2 font-semibold text-red-700 hover:bg-red-50" href="{{ route('eventos.create') }}">Reportar incidente o condición insegura</a>
+                <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('eventos.index') }}">Incidentes y accidentes</a>
+                @if($u->esRol('admin_sst', 'gestion_humana'))
+                    <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('examenes.index') }}">Evaluaciones médicas</a>
+                @endif
+                @if(\App\Models\ComiteMiembro::esMiembro($u, 'convivencia'))
+                    <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('quejas.index') }}">Quejas de convivencia</a>
+                @endif
+                <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('quejas.create') }}">Queja de convivencia (confidencial)</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('documentos.index') }}">Documentos</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('registros.index', 'capacitaciones') }}">Capacitaciones</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('registros.index', 'permisos') }}">Permisos laborales</a>

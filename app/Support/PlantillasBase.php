@@ -33,6 +33,8 @@ class PlantillasBase
             'permiso' => ['Solicitud de permiso', 'FT-SST-057', self::permiso()],
             'epp' => ['Entrega de elementos de protección personal', 'FT-SST-EPP-01', self::epp()],
             'capacitacion' => ['Registro de capacitación y asistencia', 'FT-SST-CAP-01', self::capacitacion()],
+            'acta_comite' => ['Acta de reunión de comité', 'FT-SST-ACT-01', self::actaComite()],
+            'simulacro' => ['Registro y evaluación de simulacro', 'FT-SST-SIM-01', self::simulacro()],
             'insp_caidas' => ['Inspección de equipos de protección contra caídas', 'FT-SST-INS-01', self::inspCaidas()],
             'insp_emergencias' => ['Inspección de botiquín, extintor y camilla', 'FT-SST-INS-02', self::inspEmergencias()],
         ];
@@ -448,6 +450,60 @@ class PlantillasBase
             ]],
             ['titulo' => 'Responsable', 'campos' => [
                 ['id' => 'facilitador', 'label' => 'Facilitador o responsable', 'tipo' => 'persona', 'rol_firma' => 'Facilitador', 'requerido' => true],
+            ]],
+        ]];
+    }
+
+    /** Acta de COPASST, vigía o comité de convivencia (Res. 2013 de 1986, art. 7; Res. 652 de 2012). Firman los asistentes. */
+    public static function actaComite(): array
+    {
+        return ['flujo' => 'firmas', 'secciones' => [
+            ['titulo' => 'Reunión', 'campos' => [
+                ['id' => 'comite', 'label' => 'Comité', 'tipo' => 'select', 'requerido' => true, 'opciones' => ['COPASST', 'Vigía de SST', 'Comité de convivencia laboral']],
+                ['id' => 'tipo', 'label' => 'Tipo de reunión', 'tipo' => 'select', 'requerido' => true, 'memoria' => false, 'opciones' => ['Ordinaria', 'Extraordinaria']],
+                ['id' => 'fecha', 'label' => 'Fecha', 'tipo' => 'date', 'requerido' => true, 'hoy' => true],
+                ['id' => 'lugar', 'label' => 'Lugar o medio', 'tipo' => 'text'],
+                ['id' => 'asistentes', 'label' => 'Asistentes (cada uno firma)', 'tipo' => 'trabajadores', 'rol_firma' => 'Asistente'],
+                ['id' => 'quorum', 'label' => '¿Hubo quórum?', 'tipo' => 'select', 'opciones' => self::SINO, 'requerido' => true, 'memoria' => false],
+            ]],
+            ['titulo' => 'Desarrollo', 'campos' => [
+                ['id' => 'orden', 'label' => 'Orden del día', 'tipo' => 'textarea', 'requerido' => true, 'memoria' => false],
+                ['id' => 'desarrollo', 'label' => 'Desarrollo y decisiones', 'tipo' => 'textarea', 'requerido' => true, 'memoria' => false],
+                ['id' => 'seguimiento', 'label' => 'Seguimiento a compromisos anteriores', 'tipo' => 'textarea', 'memoria' => false],
+                ['id' => 'compromisos', 'label' => 'Nuevos compromisos (qué, quién, cuándo)', 'tipo' => 'textarea', 'memoria' => false],
+                ['id' => 'proxima', 'label' => 'Próxima reunión', 'tipo' => 'date', 'memoria' => false],
+            ]],
+            ['titulo' => 'Secretaría', 'campos' => [
+                ['id' => 'secretario', 'label' => 'Secretario del comité', 'tipo' => 'persona', 'rol_firma' => 'Secretario', 'requerido' => true],
+            ]],
+        ]];
+    }
+
+    /** Simulacro del plan de emergencias (Decreto 1072, 2.2.4.6.25; Res. 0312, ítem 5.1.1). */
+    public static function simulacro(): array
+    {
+        return ['flujo' => 'firmas', 'secciones' => [
+            ['titulo' => 'Simulacro', 'campos' => [
+                ['id' => 'amenaza', 'label' => 'Emergencia simulada', 'tipo' => 'select', 'requerido' => true, 'memoria' => false,
+                    'opciones' => ['Sismo', 'Incendio', 'Evacuación general', 'Atención de lesionado', 'Derrame de sustancia', 'Amenaza o atentado', 'Otra']],
+                ['id' => 'sede', 'label' => 'Sede', 'tipo' => 'text', 'requerido' => true],
+                ['id' => 'fecha', 'label' => 'Fecha', 'tipo' => 'date', 'requerido' => true, 'hoy' => true],
+                ['id' => 'alarma', 'label' => 'Hora de la alarma', 'tipo' => 'time', 'requerido' => true, 'memoria' => false],
+                ['id' => 'fin', 'label' => 'Hora en que llegó el último al punto de encuentro', 'tipo' => 'time', 'requerido' => true, 'memoria' => false],
+                ['id' => 'personas', 'label' => 'Personas evacuadas', 'tipo' => 'number', 'requerido' => true, 'memoria' => false],
+                ['id' => 'aviso', 'label' => '¿Se avisó previamente?', 'tipo' => 'select', 'opciones' => self::SINO, 'requerido' => true, 'memoria' => false],
+            ]],
+            ['titulo' => 'Evaluación', 'campos' => self::checks([
+                ['alarma_audible', 'La alarma se escuchó en todas las áreas', self::CUMPLE],
+                ['rutas', 'Las rutas de evacuación estaban despejadas y señalizadas', self::CUMPLE],
+                ['brigada_actuo', 'La brigada actuó según el plan', self::CUMPLE],
+                ['punto_encuentro', 'El punto de encuentro fue adecuado y se hizo el conteo', self::CUMPLE],
+                ['equipos', 'Extintores, botiquín y camilla estaban disponibles', self::CUMPLE],
+            ])],
+            ['titulo' => 'Resultado', 'campos' => [
+                ['id' => 'mejoras', 'label' => 'Oportunidades de mejora', 'tipo' => 'textarea', 'memoria' => false],
+                ['id' => 'brigadistas', 'label' => 'Brigadistas que participaron', 'tipo' => 'trabajadores', 'rol_firma' => 'Brigadista', 'requerido' => false],
+                ['id' => 'evaluador', 'label' => 'Coordinador o evaluador', 'tipo' => 'persona', 'rol_firma' => 'Evaluador', 'requerido' => true],
             ]],
         ]];
     }
