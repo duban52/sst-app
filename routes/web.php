@@ -73,6 +73,7 @@ Route::middleware('auth')->group(function () {
             Route::get('estandares/{autoevaluacion}/evidencia/{item}', [AutoevaluacionController::class, 'archivo'])->name('estandares.archivo');
             Route::get('matriz/{tipo}', [MatrizController::class, 'index'])->name('matrices.index');
             Route::get('matriz/{tipo}/exportar/{formato}', [MatrizController::class, 'exportar'])->name('matrices.exportar');
+            Route::get('matriz/{tipo}/{id}/archivo/{campo}', [MatrizController::class, 'archivo'])->whereNumber('id')->name('matrices.archivo');
             Route::get('documentos/exportar/{formato}', [DocumentoController::class, 'exportar'])->name('documentos.exportar');
             Route::get('documentos/{documento}/lecturas/{formato}', [DocumentoController::class, 'lecturas'])->name('documentos.lecturas');
         });

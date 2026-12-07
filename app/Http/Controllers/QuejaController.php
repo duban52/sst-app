@@ -9,7 +9,10 @@ use App\Support\Exportar;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
-/** Quejas de convivencia laboral: cualquiera las presenta; solo las ven los miembros vigentes del comité de convivencia. */
+/**
+ * Quejas de convivencia laboral (Res. 3461 de 2025): por escrito y con nombre; solo las ven los miembros vigentes del comité.
+ * Plazos del art. 6: dar trámite en 5 días calendario y terminar el procedimiento en máximo 65.
+ */
 class QuejaController extends Controller
 {
     public function create()
@@ -20,7 +23,7 @@ class QuejaController extends Controller
     public function store(Request $request)
     {
         $datos = $request->validate(['involucrados' => 'required|string|max:500', 'descripcion' => 'required|string|max:5000']);
-        $q = Queja::create($datos + ['user_id' => $request->boolean('anonima') ? null : $request->user()->id]);
+        $q = Queja::create($datos + ['user_id' => $request->user()->id]);
         Bitacora::log('queja_recibida', $q); // sin detalle: el contenido solo lo ve el comité
 
         return redirect()->route('inicio')->with('ok', 'Tu queja llegó al comité de convivencia. Es confidencial.');
@@ -49,7 +52,7 @@ class QuejaController extends Controller
 
         return Exportar::listado($formato, 'Quejas de convivencia', ['Quejas' => [
             ['No.', 'Recibida', 'Presentada por', 'Involucrados', 'Descripción', 'Estado', 'Seguimiento', 'Cerrada'],
-            Queja::with('user')->latest()->get()->map(fn ($q) => [$q->id, $q->created_at, $q->user?->name ?? 'Anónima', $q->involucrados, $q->descripcion,
+            Queja::with('user')->latest()->get()->map(fn ($q) => [$q->id, $q->created_at, $q->user?->name, $q->involucrados, $q->descripcion,
                 Queja::ESTADOS[$q->estado], $q->seguimiento, $q->cerrada_at])->all(),
         ]], 'FT-SST-CCL');
     }

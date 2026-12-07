@@ -15,7 +15,7 @@ use App\Models\RequisitoLegal;
  */
 class Matrices
 {
-    public const TIPOS = ['peligros', 'legal', 'plan', 'acciones', 'brigada', 'comites', 'contratistas'];
+    public const TIPOS = ['peligros', 'legal', 'plan', 'acciones', 'brigada', 'comites', 'contratistas', 'vigilancia', 'psicosocial'];
 
     private const SN = ['Si' => 'Sí', 'No' => 'No'];
 
@@ -199,7 +199,7 @@ class Matrices
 
         return [
             'modelo' => \App\Models\ComiteMiembro::class, 'titulo' => 'Comités: COPASST, vigía y convivencia', 'singular' => 'miembro', 'codigo' => 'FT-SST-COM',
-            'ayuda' => 'Periodo de 2 años. COPASST (Res. 2013 de 1986) o vigía si hay menos de 10 trabajadores; comité de convivencia (Res. 652 de 2012). Las actas se registran en Actas de comités.',
+            'ayuda' => 'Periodo de 2 años. COPASST (Res. 2013 de 1986) o vigía si hay menos de 10 trabajadores; comité de convivencia (Res. 3461 de 2025: paritario, 2 años, reunión mensual). Las actas se registran en Actas de comités.',
             'campos' => [
                 'comite' => ['Comité', 'select', $c, true], 'trabajador_id' => ['Trabajador', 'trabajador', null, true], 'rol' => ['Rol', 'select', $r, true],
                 'representa' => ['Representa a', 'select', $rep, true], 'principal' => ['Es principal (si no, suplente)', 'bool'],
@@ -243,6 +243,78 @@ class Matrices
             'consulta' => fn ($q) => $q->orderBy('estado')->orderBy('nombre')->get(),
             'resumen' => fn ($x) => [['Activos', $x->where('estado', 'activo')->count(), ''],
                 ['Con documentos vencidos', $x->where('estado', 'activo')->filter(fn ($k) => ($v = $k->proximoVencimiento()) && $v[1]->isPast())->count(), '']],
+        ];
+    }
+
+    private static function vigilancia(): array
+    {
+        $p = \App\Models\CasoVigilancia::PROGRAMAS;
+        $c = \App\Models\CasoVigilancia::CLASIFICACION;
+        $o = ['comun' => 'Común', 'laboral' => 'Laboral', 'en_estudio' => 'En estudio'];
+        $e = ['activo' => 'En seguimiento', 'egresado' => 'Egresado del programa'];
+
+        return [
+            'modelo' => \App\Models\CasoVigilancia::class, 'titulo' => 'Vigilancia epidemiológica', 'singular' => 'caso', 'codigo' => 'FT-SST-PVE', 'privado' => true,
+            'ayuda' => 'Trabajadores en cada programa de vigilancia según los peligros prioritarios y los diagnósticos de salud (Decreto 1072, 2.2.4.6.24). Diagnóstico, recomendaciones y seguimiento se guardan cifrados y solo los ve SST.',
+            'campos' => [
+                'programa' => ['Programa', 'select', $p, true], 'trabajador_id' => ['Trabajador', 'trabajador', null, true],
+                'clasificacion' => ['Clasificación', 'select', $c, true], 'origen' => ['Origen', 'select', $o],
+                'diagnostico' => ['Diagnóstico o hallazgo', 'textarea'], 'recomendaciones' => ['Recomendaciones médicas', 'textarea'],
+                'seguimiento' => ['Seguimiento (fechas, controles, evolución)', 'textarea'],
+                'ingreso' => ['Ingreso al programa', 'date', null, true], 'proximo_control' => ['Próximo control', 'date'],
+                'estado' => ['Estado', 'select', $e, true],
+            ],
+            'columnas' => [
+                'Trabajador' => fn ($x) => $x->trabajador->nombre, 'Cédula' => fn ($x) => $x->trabajador->cedula, 'Cargo' => fn ($x) => $x->trabajador->cargo,
+                'Programa' => fn ($x) => $p[$x->programa], 'Clasificación' => fn ($x) => $c[$x->clasificacion], 'Origen' => fn ($x) => $o[$x->origen] ?? '',
+                'Diagnóstico' => fn ($x) => $x->diagnostico, 'Recomendaciones' => fn ($x) => $x->recomendaciones, 'Seguimiento' => fn ($x) => $x->seguimiento,
+                'Ingreso' => fn ($x) => $x->ingreso, 'Próximo control' => fn ($x) => $x->proximo_control, 'Estado' => fn ($x) => $e[$x->estado],
+            ],
+            'pdf' => ['Trabajador', 'Programa', 'Clasificación', 'Origen', 'Recomendaciones', 'Ingreso', 'Próximo control', 'Estado'],
+            'tarjeta' => fn ($x) => [$x->trabajador->nombre, $p[$x->programa].' · '.$c[$x->clasificacion],
+                $x->estado === 'egresado' ? 'Egresado' : ($x->proximo_control ? 'Control '.$x->proximo_control->format('d/m/Y') : 'Sin control programado'),
+                $x->estado === 'egresado' ? 'gray' : ($x->proximo_control ? self::color($x->proximo_control) : 'amber')],
+            'consulta' => fn ($q) => $q->with('trabajador')->orderBy('estado')->orderBy('programa')->get(),
+            'resumen' => fn ($x) => [
+                ['En seguimiento', $x->where('estado', 'activo')->count(), ''],
+                ['Casos confirmados', $x->where('estado', 'activo')->where('clasificacion', 'confirmado')->count(), ''],
+                ['Controles vencidos', $x->where('estado', 'activo')->filter(fn ($k) => $k->proximo_control?->isPast())->count(), ''],
+            ],
+        ];
+    }
+
+    private static function psicosocial(): array
+    {
+        $n = \App\Models\AplicacionPsicosocial::NIVELES;
+        $nivel = fn ($v) => $n[$v] ?? '—';
+
+        return [
+            'modelo' => \App\Models\AplicacionPsicosocial::class, 'titulo' => 'Batería de riesgo psicosocial', 'singular' => 'aplicación', 'codigo' => 'FT-SST-PSI',
+            'ayuda' => 'Res. 2764 de 2022. La aplica un psicólogo especialista o la IPS; aquí solo va el informe consolidado por grupos (la empresa no puede guardar los cuestionarios ni resultados individuales). Se repite cada año si la forma A o B da riesgo alto o muy alto, y cada 2 años si no; la próxima fecha se calcula sola desde la aplicación (la norma la cuenta desde el inicio de la intervención).',
+            'campos' => [
+                'fecha' => ['Fecha de aplicación', 'date', null, true], 'entidad' => ['IPS, ARL o proveedor', 'text', null, true],
+                'profesional' => ['Psicólogo responsable', 'text', null, true], 'licencia' => ['Licencia en SST del psicólogo', 'text'],
+                'poblacion' => ['Trabajadores de la empresa', 'number', null, true], 'evaluados' => ['Trabajadores evaluados', 'number', null, true],
+                'intra_a' => ['Nivel intralaboral forma A (jefes, profesionales, técnicos)', 'select', $n], 'intra_b' => ['Nivel intralaboral forma B (auxiliares y operativos)', 'select', $n],
+                'extralaboral' => ['Nivel extralaboral', 'select', $n], 'estres' => ['Nivel de estrés', 'select', $n],
+                'conclusiones' => ['Conclusiones y recomendaciones de intervención', 'textarea'], 'informe_path' => ['Informe consolidado (PDF)', 'archivo'],
+            ],
+            'antes_guardar' => fn ($a) => $a->calcularProxima(),
+            'columnas' => [
+                'Fecha' => fn ($a) => $a->fecha, 'Entidad' => fn ($a) => $a->entidad, 'Psicólogo' => fn ($a) => $a->profesional, 'Licencia' => fn ($a) => $a->licencia,
+                'Evaluados' => fn ($a) => "{$a->evaluados} de {$a->poblacion}", 'Cobertura (%)' => fn ($a) => $a->cobertura(),
+                'Intralaboral A' => fn ($a) => $nivel($a->intra_a), 'Intralaboral B' => fn ($a) => $nivel($a->intra_b),
+                'Extralaboral' => fn ($a) => $nivel($a->extralaboral), 'Estrés' => fn ($a) => $nivel($a->estres),
+                'Conclusiones' => fn ($a) => $a->conclusiones, 'Próxima aplicación' => fn ($a) => $a->proxima,
+            ],
+            'pdf' => ['Fecha', 'Entidad', 'Evaluados', 'Intralaboral A', 'Intralaboral B', 'Extralaboral', 'Estrés', 'Próxima aplicación'],
+            'tarjeta' => fn ($a) => ['Aplicación del '.$a->fecha->format('d/m/Y'), "{$a->entidad} · {$a->evaluados} de {$a->poblacion} evaluados · intralaboral A: ".$nivel($a->intra_a).', B: '.$nivel($a->intra_b),
+                'Próxima '.$a->proxima?->format('d/m/Y'), self::color($a->proxima)],
+            'consulta' => fn ($q) => $q->orderByDesc('fecha')->get(),
+            'resumen' => fn ($x) => [
+                ['Última aplicación', $x->first()?->fecha->format('d/m/Y') ?? 'Ninguna', $x->first() ? 'cobertura '.$x->first()->cobertura().'%' : 'Res. 2764 de 2022'],
+                ['Próxima aplicación', $x->first()?->proxima?->format('d/m/Y') ?? '—', $x->first()?->proxima?->isPast() ? 'vencida' : ''],
+            ],
         ];
     }
 

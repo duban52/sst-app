@@ -7,7 +7,7 @@ use App\Models\RequisitoLegal;
 
 /**
  * Normas de SST que aplican a casi toda empresa en Colombia; cada empresa la ajusta a su actividad.
- * Revisada a diciembre de 2026: la Res. 1843 de 2025 derogó la Res. 2346 de 2007 (evaluaciones médicas).
+ * Revisada a diciembre de 2026: la Res. 1843 de 2025 derogó la Res. 2346 de 2007 (evaluaciones médicas) y la Res. 3461 de 2025 derogó la 652 de 2012 (convivencia).
  */
 class MatrizLegalBase
 {
@@ -20,7 +20,7 @@ class MatrizLegalBase
         ['Ley', '1010', 2006, 'Congreso de la República', 'Acoso laboral', 'Convivencia laboral', 'Arts. 9 y 10', 'Prevenir el acoso laboral y tener un procedimiento interno, confidencial y conciliatorio.'],
         ['Resolución', '1401', 2007, 'Ministerio de la Protección Social', 'Investigación de incidentes y accidentes de trabajo', 'Investigación de accidentes', 'Todo', 'Investigar todos los incidentes y accidentes dentro de los 15 días siguientes, con el equipo investigador definido.'],
         ['Resolución', '2646', 2008, 'Ministerio de la Protección Social', 'Factores de riesgo psicosocial', 'Riesgo psicosocial', 'Arts. 5 a 18', 'Identificar, evaluar e intervenir los factores de riesgo psicosocial.'],
-        ['Resolución', '652', 2012, 'Ministerio del Trabajo', 'Comité de convivencia laboral', 'Convivencia laboral', 'Todo (modificada por Res. 1356 de 2012)', 'Conformar el comité de convivencia laboral y garantizar su funcionamiento.'],
+        ['Resolución', '3461', 2025, 'Ministerio del Trabajo', 'Comité de convivencia laboral', 'Convivencia laboral', 'Todo (deroga las Res. 652 y 1356 de 2012)', 'Conformar el comité de convivencia (paritario, período de 2 años), reunirlo cada mes, tramitar las quejas en los plazos fijados y presentar informes trimestrales y anual.'],
         ['Ley', '1562', 2012, 'Congreso de la República', 'Sistema de Riesgos Laborales', 'Riesgos laborales', 'Arts. 1, 2, 30', 'Implementar el SG-SST; afiliación de contratistas; reporte de accidentes.'],
         ['Ley', '1581', 2012, 'Congreso de la República', 'Protección de datos personales', 'Datos personales y de salud', 'Arts. 5, 6, 17', 'Tratar los datos sensibles de salud con autorización, confidencialidad y seguridad.'],
         ['Decreto', '1072', 2015, 'Ministerio del Trabajo', 'Decreto Único Reglamentario del Sector Trabajo', 'Sistema de gestión de SST', 'Libro 2, Parte 2, Título 4, Capítulo 6', 'Diseñar, implementar, evaluar y mejorar el SG-SST con el ciclo PHVA; conservar los registros 20 años.'],

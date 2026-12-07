@@ -454,7 +454,7 @@ class PlantillasBase
         ]];
     }
 
-    /** Acta de COPASST, vigía o comité de convivencia (Res. 2013 de 1986, art. 7; Res. 652 de 2012). Firman los asistentes. */
+    /** Acta de COPASST, vigía o comité de convivencia (Res. 2013 de 1986, art. 7; Res. 3461 de 2025, reunión mensual). Firman los asistentes. */
     public static function actaComite(): array
     {
         return ['flujo' => 'firmas', 'secciones' => [

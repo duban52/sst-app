@@ -6,7 +6,8 @@
     @include('partials.exportar', ['excel' => route('quejas.exportar', 'excel'), 'pdf' => route('quejas.exportar', 'pdf')])
     @forelse($quejas as $q)
         <section class="card space-y-2 text-sm">
-            <p class="text-xs text-gray-500">No. {{ $q->id }} · {{ $q->created_at->format('d/m/Y') }} · {{ $q->user?->name ?? 'Anónima' }}</p>
+            <p class="text-xs text-gray-500">No. {{ $q->id }} · {{ $q->created_at->format('d/m/Y') }} · {{ $q->user?->name }}
+                @if($q->estado !== 'cerrada') · <span class="{{ ($q->estado === 'recibida' ? $q->tramiteLimite() : $q->procedimientoLimite())->isPast() ? 'text-red-700' : 'text-amber-700' }}">{{ $q->estado === 'recibida' ? 'dar trámite hasta '.$q->tramiteLimite()->format('d/m/Y') : 'terminar hasta '.$q->procedimientoLimite()->format('d/m/Y') }}</span>@endif</p>
             <p><strong>Involucrados:</strong> {{ $q->involucrados }}</p>
             <p>{{ $q->descripcion }}</p>
             <form method="POST" action="{{ route('quejas.update', $q) }}" class="space-y-2">

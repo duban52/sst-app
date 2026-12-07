@@ -9,6 +9,7 @@ use App\Support\Matrices;
 use App\Support\Tenant;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 /** Matriz de peligros, matriz legal, plan anual de trabajo y acciones (ver App\Support\Matrices). */
@@ -89,9 +90,21 @@ class MatrizController extends Controller
         return redirect()->route('matrices.index', $tipo)->with('ok', 'Fila retirada de la matriz.');
     }
 
+    public function archivo(Request $request, string $tipo, int $id, string $campo)
+    {
+        [$def] = $this->filas($request, $tipo);
+        abort_unless(($def['campos'][$campo][1] ?? null) === 'archivo', 404);
+        $fila = $def['modelo']::findOrFail($id);
+        abort_unless($fila->$campo && Storage::exists($fila->$campo), 404);
+        Bitacora::log("{$tipo}_archivo_descargado", $fila);
+
+        return Storage::download($fila->$campo, "{$tipo}-{$id}.".pathinfo($fila->$campo, PATHINFO_EXTENSION));
+    }
+
     private function filas(Request $request, string $tipo): array
     {
         $def = Matrices::def($tipo);
+        abort_if(! empty($def['privado']) && ! $request->user()->esRol('admin_sst'), 403, 'Información de salud: solo la ve SST.');
         $q = $def['modelo']::query();
         $anio = null;
         if (! empty($def['por_anio'])) {
@@ -121,6 +134,7 @@ class MatrizController extends Controller
                 'date' => ['date'],
                 'bool' => ['boolean'],
                 'trabajador' => [Rule::exists('trabajadores', 'id')->where('empresa_id', Tenant::id())],
+                'archivo' => ['file', 'mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx', 'max:10240'],
             }];
         }
         if (isset($def['campos']['cierre'])) {
@@ -136,12 +150,22 @@ class MatrizController extends Controller
             }
         }
 
-        $fila->fill($datos);
+        $archivos = array_filter($def['campos'], fn ($c) => $c[1] === 'archivo');
+        $fila->fill(array_diff_key($datos, $archivos));
+        ($def['antes_guardar'] ?? fn () => null)($fila);
         if (isset($def['campos']['cierre'])) {
             $fila->cerrada_at = $fila->estado === 'cerrada' ? ($fila->cerrada_at ?? now()) : null;
             $fila->user_id ??= $request->user()->id;
         }
         $fila->save();
+        foreach (array_keys($archivos) as $n) {
+            if ($f = $request->file($n)) {
+                if ($fila->$n) {
+                    Storage::delete($fila->$n);
+                }
+                $fila->update([$n => $f->storeAs('matrices/'.Tenant::id().'/'.class_basename($fila), "{$fila->id}-{$n}.{$f->extension()}")]);
+            }
+        }
         Bitacora::log(class_basename($fila).($fila->wasRecentlyCreated ? '_creado' : '_actualizado'), $fila);
 
         return $fila;

@@ -13,7 +13,7 @@ class Accion extends Model
     protected $table = 'acciones';
 
     public const ORIGENES = ['autoevaluacion' => 'Autoevaluación 0312', 'inspeccion' => 'Inspección', 'accidente' => 'Investigación de accidente o incidente',
-        'auditoria' => 'Auditoría', 'revision' => 'Revisión por la dirección', 'copasst' => 'COPASST', 'otro' => 'Otro'];
+        'auditoria' => 'Auditoría', 'revision' => 'Revisión por la dirección', 'copasst' => 'COPASST', 'psicosocial' => 'Riesgo psicosocial', 'vigilancia' => 'Vigilancia epidemiológica', 'otro' => 'Otro'];
 
     public const TIPOS = ['correctiva' => 'Correctiva', 'preventiva' => 'Preventiva', 'mejora' => 'De mejora'];
 

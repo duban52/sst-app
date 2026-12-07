@@ -2,7 +2,7 @@
 @section('titulo', $def['titulo'])
 @section('contenido')
 <div class="mx-auto max-w-xl space-y-4">
-<form method="POST" action="{{ $fila->exists ? route('matrices.update', [$tipo, $fila->id]) : route('matrices.store', $tipo) }}" class="space-y-4">
+<form method="POST" enctype="multipart/form-data" action="{{ $fila->exists ? route('matrices.update', [$tipo, $fila->id]) : route('matrices.store', $tipo) }}" class="space-y-4">
     @csrf @if($fila->exists) @method('PUT') @endif
     <h1 class="text-xl font-bold">{{ $fila->exists ? 'Editar' : 'Nuevo' }}: {{ $def['singular'] }}</h1>
     <p class="text-sm text-gray-500">{{ $def['titulo'] }}</p>
@@ -19,6 +19,9 @@
                             <option value="">Elegir…</option>
                             @foreach($t === 'trabajador' ? $trabajadores : $c[2] as $k => $o)<option value="{{ $k }}" @selected((string) $v === (string) $k)>{{ $o }}</option>@endforeach
                         </select>
+                    @elseif($t === 'archivo')
+                        <input id="i-{{ $n }}" name="{{ $n }}" type="file" class="campo" accept=".pdf,.doc,.docx,.xls,.xlsx,image/*">
+                        @if($fila->$n)<a href="{{ route('matrices.archivo', [$tipo, $fila->id, $n]) }}" class="text-sm text-marca-600 underline">Ver archivo cargado</a>@endif
                     @elseif($t === 'textarea')
                         <textarea id="i-{{ $n }}" name="{{ $n }}" rows="2" class="campo" @if($req) required @endif>{{ $v }}</textarea>
                     @else

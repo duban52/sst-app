@@ -441,13 +441,41 @@ class SstTest extends TestCase
         $this->actingAs($admin)->post(route('matrices.store', 'comites'), ['comite' => 'convivencia', 'trabajador_id' => $tm->id, 'rol' => 'presidente',
             'representa' => 'trabajadores', 'principal' => 1, 'desde' => today()->toDateString()])->assertSessionHasNoErrors();
 
-        $this->actingAs($op)->post(route('quejas.store'), ['involucrados' => 'Jefe de cuadrilla', 'descripcion' => 'Gritos frecuentes', 'anonima' => 1])->assertRedirect();
+        $this->actingAs($op)->post(route('quejas.store'), ['involucrados' => 'Jefe de cuadrilla', 'descripcion' => 'Gritos frecuentes'])->assertRedirect();
         $q = \App\Models\Queja::sole();
-        $this->assertNull($q->user_id);
+        $this->assertSame($op->id, $q->user_id);
+        $this->assertStringNotContainsString('Gritos', \Illuminate\Support\Facades\DB::table('quejas')->value('descripcion'));
         $this->actingAs($admin)->get(route('quejas.index'))->assertForbidden();
         $this->actingAs($miembro)->get(route('quejas.index'))->assertOk()->assertSee('Gritos frecuentes');
         $this->actingAs($miembro)->put(route('quejas.update', $q), ['estado' => 'cerrada'])->assertSessionHasErrors('seguimiento');
         $this->actingAs($miembro)->put(route('quejas.update', $q), ['estado' => 'cerrada', 'seguimiento' => 'Conciliado'])->assertSessionHasNoErrors();
         $this->assertNotNull($q->fresh()->cerrada_at);
+    }
+
+    public function test_vigilancia_es_privada_y_psicosocial_calcula_la_proxima_aplicacion(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake();
+        [$empresa, $admin, $t] = $this->escenario('admin_sst');
+        $ger = User::create(['empresa_id' => $empresa->id, 'name' => 'Gerente', 'email' => 'g@x.test', 'rol' => 'gerencia', 'password' => 'Clave.12345']);
+
+        $this->actingAs($admin)->post(route('matrices.store', 'vigilancia'), ['programa' => 'osteomuscular', 'trabajador_id' => $t->id, 'clasificacion' => 'confirmado',
+            'diagnostico' => 'Síndrome de manguito rotador', 'ingreso' => today()->toDateString(), 'estado' => 'activo'])->assertSessionHasNoErrors();
+        $this->assertStringNotContainsString('manguito', \Illuminate\Support\Facades\DB::table('casos_vigilancia')->value('diagnostico'));
+        $this->actingAs($admin)->get(route('matrices.index', 'vigilancia'))->assertOk();
+        $this->actingAs($ger)->get(route('matrices.index', 'vigilancia'))->assertForbidden();
+        $this->actingAs($ger)->get(route('matrices.exportar', ['vigilancia', 'excel']))->assertForbidden();
+
+        $base = ['fecha' => '2026-03-01', 'entidad' => 'ARL SURA', 'profesional' => 'Psicóloga especialista', 'poblacion' => 40, 'evaluados' => 36,
+            'intra_a' => 'medio', 'intra_b' => 'bajo', 'extralaboral' => 'bajo', 'estres' => 'medio',
+            'informe_path' => \Illuminate\Http\UploadedFile::fake()->create('informe.pdf', 30, 'application/pdf')];
+        $this->actingAs($admin)->post(route('matrices.store', 'psicosocial'), $base)->assertSessionHasNoErrors();
+        $a = \App\Models\AplicacionPsicosocial::sole();
+        $this->assertSame('2028-03-01', $a->proxima->toDateString());
+        $this->assertNotNull($a->informe_path);
+        $this->actingAs($ger)->get(route('matrices.archivo', ['psicosocial', $a->id, 'informe_path']))->assertOk();
+        $this->actingAs($admin)->put(route('matrices.update', ['psicosocial', $a->id]), ['intra_b' => 'muy_alto'] + array_diff_key($base, ['informe_path' => 1]));
+        $this->assertSame('2027-03-01', $a->fresh()->proxima->toDateString());
+        $this->assertNotNull($a->fresh()->informe_path);
+        $this->actingAs($ger)->get(route('sistema'))->assertOk()->assertSee('Riesgo psicosocial')->assertDontSee('Vigilancia epidemiológica');
     }
 }

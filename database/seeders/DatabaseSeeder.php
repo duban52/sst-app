@@ -93,6 +93,16 @@ class DatabaseSeeder extends Seeder
         }
         $crear(\App\Models\Contratista::class, ['nombre' => 'Redes y Torres Ficticias S.A.S', 'nit' => '900000001', 'actividad' => 'Tendido de fibra óptica',
             'arl' => 'SURA', 'trabajadores' => 6, 'contrato_fin' => now()->addMonths(6), 'arl_vence' => now()->addDays(20), 'poliza_vence' => now()->addMonths(8), 'sgsst_puntaje' => 78.5]);
+        // Vigilancia epidemiológica y batería psicosocial de ejemplo.
+        $crear(\App\Models\CasoVigilancia::class, ['programa' => 'osteomuscular', 'trabajador_id' => $t[3]->id, 'clasificacion' => 'sintomatico', 'origen' => 'en_estudio',
+            'diagnostico' => 'Dolor lumbar recurrente', 'ingreso' => now()->subMonths(3), 'proximo_control' => now()->addDays(15), 'estado' => 'activo']);
+        $crear(\App\Models\CasoVigilancia::class, ['programa' => 'auditivo', 'trabajador_id' => $t[5]->id, 'clasificacion' => 'expuesto',
+            'ingreso' => now()->subYear(), 'proximo_control' => now()->subDays(5), 'estado' => 'activo']);
+        $psico = new \App\Models\AplicacionPsicosocial(['fecha' => now()->subMonths(8), 'entidad' => 'ARL SURA', 'profesional' => 'Psicóloga especialista (ficticia)',
+            'poblacion' => 8, 'evaluados' => 7, 'intra_a' => 'medio', 'intra_b' => 'alto', 'extralaboral' => 'bajo', 'estres' => 'medio',
+            'conclusiones' => 'Intervenir carga de trabajo y control sobre el trabajo en el personal operativo.']);
+        $psico->calcularProxima();
+        $psico->forceFill(['empresa_id' => $empresa->id])->save();
         session()->forget('empresa_id');
     }
 }

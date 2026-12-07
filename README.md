@@ -139,3 +139,7 @@ cd /var/www/sst && php artisan down && git pull && composer install --no-dev -o 
 ```
 
 Puede convivir con GestISP en el mismo servidor (otro VirtualHost, otra base de datos), aunque se recomienda servidor independiente.
+
+Además de la fase 4: programas de vigilancia epidemiológica (casos cifrados que solo ve SST) y registro de las aplicaciones de la
+batería de riesgo psicosocial (Res. 2764 de 2022) con resultados consolidados, informe y próxima aplicación calculada (anual si la
+forma A o B da riesgo alto o muy alto; cada 2 años si no). Las quejas de convivencia siguen la Res. 3461 de 2025, que derogó la 652 de 2012.

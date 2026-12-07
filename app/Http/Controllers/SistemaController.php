@@ -53,6 +53,15 @@ class SistemaController extends Controller
         $tarjetas[] = ['Contratistas', route('matrices.index', 'contratistas'), $contratistas->count().' activos',
             $contratistas->filter(fn ($k) => ($v = $k->proximoVencimiento()) && $v[1]->isPast())->count().' con documentos vencidos'];
 
+        $psico = \App\Models\AplicacionPsicosocial::latest('fecha')->first();
+        $tarjetas[] = ['Riesgo psicosocial', route('matrices.index', 'psicosocial'), $psico ? 'Próxima '.$psico->proxima->format('d/m/Y') : 'Sin aplicar',
+            $psico ? 'Última aplicación '.$psico->fecha->format('d/m/Y').' · cobertura '.$psico->cobertura().'%' : 'Batería de la Res. 2764 de 2022'];
+        if (request()->user()->esRol('admin_sst')) {
+            $casos = \App\Models\CasoVigilancia::where('estado', 'activo')->get();
+            $tarjetas[] = ['Vigilancia epidemiológica', route('matrices.index', 'vigilancia'), $casos->count().' en seguimiento',
+                $casos->filter(fn ($c) => $c->proximo_control?->isPast())->count().' controles vencidos'];
+        }
+
         return view('sistema', compact('tarjetas'));
     }
 }
