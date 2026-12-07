@@ -1,58 +1,124 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# SST Gestión
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Gestión documental y de procesos del SG-SST (Decreto 1072/2015, Res. 0312/2019, Res. 4272/2021), multiempresa.
+Fase 1: autenticación, empresas, usuarios y roles, trabajadores, vehículos, preoperacionales (moto, carro, motocarro) con memoria,
+ATS y permiso de trabajo en alturas con firmas, aprobación e impresión a PDF, formatos editables y tablero.
 
-## About Laravel
+Stack: Laravel 13, PHP 8.3+, MySQL 8, Tailwind 4 + Alpine (Vite).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
-
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Desarrollo (Laragon)
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer install && npm install && npm run build
+cp .env.example .env && php artisan key:generate   # DB_DATABASE=sst_app, APP_TIMEZONE=America/Bogota
+php artisan migrate --seed
+php artisan serve
+php artisan test
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+El seeder crea INTERYA S.A.S con datos ficticios. Usuarios (contraseña `SEED_PASSWORD`, por defecto `Demo.SST.2026`):
+`super@sst.test`, `admin@sst.test`, `supervisor@sst.test`, `gerencia@sst.test`, `tecnico@sst.test`, `tecnico2@sst.test`, `conductor@sst.test`.
+**No ejecutar el seeder en producción.**
 
-## Contributing
+## Despliegue en Ubuntu Server 24.04 + Apache
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```bash
+# 1. Paquetes
+sudo apt update && sudo apt install -y apache2 mysql-server unzip git \
+  php8.3 php8.3-fpm php8.3-mysql php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-gd php8.3-intl php8.3-bcmath
+sudo a2enmod proxy_fcgi setenvif rewrite headers ssl && sudo a2enconf php8.3-fpm
+curl -sS https://getcomposer.org/installer | php && sudo mv composer.phar /usr/local/bin/composer
+# Node solo para compilar assets (o compilar en otra máquina y subir public/build)
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs
 
-## Code of Conduct
+# 2. Base de datos
+sudo mysql_secure_installation
+sudo mysql -e "CREATE DATABASE sst_app CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+  CREATE USER 'sst'@'localhost' IDENTIFIED BY 'CLAVE_LARGA_ALEATORIA';
+  GRANT ALL ON sst_app.* TO 'sst'@'localhost'; FLUSH PRIVILEGES;"
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+# 3. Código
+sudo mkdir -p /var/www/sst && sudo chown $USER:www-data /var/www/sst
+git clone <repo> /var/www/sst && cd /var/www/sst
+composer install --no-dev --optimize-autoloader
+npm ci && npm run build
+cp .env.example .env && php artisan key:generate
+```
 
-## Security Vulnerabilities
+`.env` de producción (mínimo):
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://sst.tudominio.com
+APP_LOCALE=es
+APP_TIMEZONE=America/Bogota
+DB_CONNECTION=mysql
+DB_DATABASE=sst_app
+DB_USERNAME=sst
+DB_PASSWORD=CLAVE_LARGA_ALEATORIA
+SESSION_DRIVER=database
+SESSION_ENCRYPT=true
+SESSION_SECURE_COOKIE=true
+MAIL_MAILER=smtp
+MAIL_HOST=smtp.proveedor.com
+MAIL_PORT=587
+MAIL_USERNAME=...
+MAIL_PASSWORD=...
+MAIL_FROM_ADDRESS=sst@tudominio.com
+MAIL_FROM_NAME="SST Gestión"
+```
 
-## License
+```bash
+php artisan migrate --force
+php artisan config:cache && php artisan route:cache && php artisan view:cache
+sudo chown -R www-data:www-data storage bootstrap/cache && sudo chmod -R 775 storage bootstrap/cache
+chmod 640 .env
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Crear el superadministrador (luego él crea las empresas desde la app):
+
+```bash
+php artisan tinker --execute="App\Models\User::create(['name'=>'Superadmin','email'=>'tu@correo.com','rol'=>'superadmin','password'=>'CLAVE_FUERTE'])"
+```
+
+Virtual host `/etc/apache2/sites-available/sst.conf`:
+
+```apache
+<VirtualHost *:80>
+    ServerName sst.tudominio.com
+    DocumentRoot /var/www/sst/public
+    <Directory /var/www/sst/public>
+        AllowOverride All
+        Require all granted
+    </Directory>
+    <FilesMatch \.php$>
+        SetHandler "proxy:unix:/run/php/php8.3-fpm.sock|fcgi://localhost"
+    </FilesMatch>
+    ErrorLog ${APACHE_LOG_DIR}/sst-error.log
+    CustomLog ${APACHE_LOG_DIR}/sst-access.log combined
+</VirtualHost>
+```
+
+```bash
+sudo a2ensite sst && sudo a2dissite 000-default && sudo systemctl reload apache2
+sudo apt install -y certbot python3-certbot-apache && sudo certbot --apache -d sst.tudominio.com   # HTTPS obligatorio (firmas y GPS)
+sudo ufw allow OpenSSH && sudo ufw allow 'Apache Full' && sudo ufw enable
+echo "* * * * * www-data cd /var/www/sst && php artisan schedule:run >> /dev/null 2>&1" | sudo tee /etc/cron.d/sst
+```
+
+Copias de seguridad diarias (base de datos y firmas en `storage/app/private`), guardadas fuera del servidor:
+
+```bash
+mysqldump --single-transaction sst_app | gzip > /respaldos/sst-$(date +%F).sql.gz
+tar czf /respaldos/firmas-$(date +%F).tgz -C /var/www/sst/storage/app private
+```
+
+Actualizar:
+
+```bash
+cd /var/www/sst && php artisan down && git pull && composer install --no-dev -o && npm ci && npm run build \
+  && php artisan migrate --force && php artisan optimize && php artisan up
+```
+
+Puede convivir con GestISP en el mismo servidor (otro VirtualHost, otra base de datos), aunque se recomienda servidor independiente.

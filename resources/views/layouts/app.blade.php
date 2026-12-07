@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#1d4ed8">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="/icono.svg" type="image/svg+xml">
+    <title>@yield('titulo', 'Inicio') · {{ config('app.name') }}</title>
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+</head>
+<body class="min-h-screen bg-gray-50 text-gray-900 antialiased">
+@php $u = auth()->user(); @endphp
+@php $empresaActual = \App\Models\Empresa::find(\App\Support\Tenant::id()); @endphp
+<header class="no-print sticky top-0 z-30 bg-marca-600 text-white shadow">
+    <div class="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
+        <a href="{{ route('inicio') }}" class="flex items-center gap-2 font-bold">
+            <img src="/icono.svg" class="h-7 w-7 rounded bg-white p-0.5" alt="">
+            <span class="truncate">{{ $empresaActual?->nombre ?? config('app.name') }}</span>
+        </a>
+        <div class="ml-auto flex items-center gap-1" x-data="{ abierto: false }">
+            <button @click="abierto = !abierto" class="rounded-lg px-3 py-2 text-sm hover:bg-white/10" aria-label="Menú">
+                {{ \Illuminate\Support\Str::of($u->name)->explode(' ')->first() }} ▾
+            </button>
+            <nav x-show="abierto" x-cloak @click.outside="abierto = false"
+                 class="absolute right-4 top-14 w-64 rounded-xl bg-white p-2 text-gray-800 shadow-xl ring-1 ring-gray-200">
+                <p class="px-3 py-1 text-xs text-gray-500">{{ \App\Models\User::ROLES[$u->rol] }}</p>
+                <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('perfil') }}">Mi perfil y firma</a>
+                @if($u->esRol('gerencia', 'admin_sst', 'supervisor', 'auditor'))
+                    <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('vehiculos.index') }}">Vehículos</a>
+                @endif
+                @if($u->esRol('admin_sst'))
+                    <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('trabajadores.index') }}">Trabajadores y usuarios</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('plantillas.index') }}">Formatos</a>
+                @endif
+                @if($u->rol === 'superadmin')
+                    <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('empresas.index') }}">Empresas</a>
+                @endif
+                <form method="POST" action="{{ route('logout') }}">@csrf
+                    <button class="w-full rounded-lg px-3 py-2 text-left text-red-700 hover:bg-red-50">Cerrar sesión</button>
+                </form>
+            </nav>
+        </div>
+    </div>
+</header>
+
+<main class="mx-auto max-w-5xl px-4 pb-28 pt-4">
+    @foreach (['ok' => 'bg-green-50 text-green-800 ring-green-200', 'error' => 'bg-red-50 text-red-800 ring-red-200', 'info' => 'bg-blue-50 text-blue-800 ring-blue-200'] as $tipo => $clase)
+        @if(session($tipo))
+            <div class="no-print mb-4 rounded-lg px-4 py-3 text-sm ring-1 {{ $clase }}" role="status">{{ session($tipo) }}</div>
+        @endif
+    @endforeach
+    @if($errors->any())
+        <div class="no-print mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200" role="alert">
+            <p class="font-semibold">Revisa los datos marcados:</p>
+            <ul class="ml-4 list-disc">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul>
+        </div>
+    @endif
+    @yield('contenido')
+</main>
+
+@if(\App\Support\Tenant::id())
+<nav class="no-print fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white pb-[env(safe-area-inset-bottom)]">
+    <div class="mx-auto grid max-w-xl grid-cols-4 text-xs">
+        @php $tabs = [
+            ['inicio', 'Inicio', '⌂', route('inicio')],
+            ['preop', 'Preoperacional', '🛵', $u->esRol('operativo', 'supervisor', 'admin_sst', 'gerencia') ? route('preop.elegir') : route('registros.index', 'preop')],
+            ['ats', 'ATS', '📋', route('registros.index', 'ats')],
+            ['alturas', 'Alturas', '🪜', route('registros.index', 'alturas')],
+        ]; @endphp
+        @foreach($tabs as [$clave, $label, $icono, $url])
+            @php $activo = request()->routeIs('inicio') ? $clave === 'inicio' : str_contains(request()->path(), $clave); @endphp
+            <a href="{{ $url }}" class="flex flex-col items-center gap-0.5 py-2 {{ $activo ? 'text-marca-600 font-semibold' : 'text-gray-600' }}">
+                <span class="text-xl leading-none" aria-hidden="true">{{ $icono }}</span>{{ $label }}
+            </a>
+        @endforeach
+    </div>
+</nav>
+@endif
+</body>
+</html>

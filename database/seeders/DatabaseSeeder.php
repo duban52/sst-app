@@ -2,24 +2,70 @@
 
 namespace Database\Seeders;
 
+use App\Models\Empresa;
+use App\Models\Trabajador;
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\Vehiculo;
 use Illuminate\Database\Seeder;
 
+/**
+ * Datos de demostración para desarrollo. Personas y placas son ficticias.
+ * Contraseña de todos los usuarios demo: SEED_PASSWORD del .env (por defecto Demo.SST.2026).
+ */
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
+        $clave = env('SEED_PASSWORD', 'Demo.SST.2026');
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        User::create(['name' => 'Superadministrador', 'email' => 'super@sst.test', 'rol' => 'superadmin', 'password' => $clave]);
+
+        $empresa = Empresa::create([
+            'nombre' => 'INTERYA S.A.S', 'nit' => '900000000-0', 'ciudad' => 'Medellín', 'arl' => 'SURA',
+            'actividad_economica' => 'Telecomunicaciones: servicios de internet y televisión', 'clase_riesgo' => 4,
         ]);
+        session(['empresa_id' => $empresa->id]);
+
+        $personas = [
+            ['Laura Gómez Admin', '1000000001', 'Coordinadora SST', 'admin_sst', 'admin@sst.test'],
+            ['Carlos Pérez Supervisor', '1000000002', 'Coordinador operativo', 'supervisor', 'supervisor@sst.test'],
+            ['Ana Ruiz Gerente', '1000000003', 'Gerente', 'gerencia', 'gerencia@sst.test'],
+            ['Juan Téllez Técnico', '1000000004', 'Técnico instalador', 'operativo', 'tecnico@sst.test'],
+            ['Pedro Mejía Técnico', '1000000005', 'Técnico instalador', 'operativo', 'tecnico2@sst.test'],
+            ['Andrés Mora Conductor', '1000000006', 'Conductor', 'operativo', 'conductor@sst.test'],
+            ['Diego Salas Auxiliar', '1000000007', 'Auxiliar técnico', null, null],
+        ];
+        $t = [];
+        foreach ($personas as [$nombre, $cedula, $cargo, $rol, $email]) {
+            $user = $rol ? User::create(['empresa_id' => $empresa->id, 'name' => $nombre, 'email' => $email, 'rol' => $rol, 'password' => $clave]) : null;
+            $trab = new Trabajador([
+                'cedula' => $cedula, 'nombre' => $nombre, 'cargo' => $cargo, 'eps' => 'Sura EPS', 'afp' => 'Protección', 'arl' => 'SURA',
+                'licencia_categoria' => 'A2', 'licencia_vence' => now()->addYears(3)->toDateString(),
+                'examen_medico_vence' => now()->addMonths(8)->toDateString(),
+                'alturas_certificado_vence' => now()->addMonths(10)->toDateString(), 'activo' => true,
+            ]);
+            $trab->empresa_id = $empresa->id;
+            $trab->user_id = $user?->id;
+            $trab->apto_alturas = true;
+            $trab->save();
+            $t[] = $trab;
+        }
+        // Un caso con certificado de alturas vencido, para ver el bloqueo.
+        $t[6]->update(['alturas_certificado_vence' => now()->subDays(5)->toDateString()]);
+
+        foreach ([
+            ['moto', 'ABC12F', 'Honda', 'CB 125F', 2022, 125, 3],
+            ['moto', 'XYZ34G', 'Yamaha', 'YBR 125', 2019, 125, 4],
+            ['carro', 'JKL567', 'Toyota', 'Hilux', 2020, 2400, 5],
+            ['motocarro', 'MNO89H', 'Bajaj', 'RE Cargo', 2021, 236, null],
+        ] as [$tipo, $placa, $marca, $linea, $modelo, $cc, $conductor]) {
+            Vehiculo::create([
+                'empresa_id' => $empresa->id, 'tipo' => $tipo, 'placa' => $placa, 'marca' => $marca, 'linea' => $linea,
+                'modelo' => $modelo, 'cilindraje' => $cc, 'kilometraje' => 15000,
+                'soat_vence' => now()->addMonths(5)->toDateString(), 'tecnomecanica_vence' => now()->addDays(20)->toDateString(),
+                'conductor_id' => $conductor !== null ? $t[$conductor]->id : null,
+            ]);
+        }
+        session()->forget('empresa_id');
     }
 }

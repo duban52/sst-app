@@ -2,31 +2,59 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
-use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, SoftDeletes;
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
+    public const ROLES = [
+        'superadmin' => 'Superadministrador',
+        'gerencia' => 'Gerencia',
+        'admin_sst' => 'Administrador SST',
+        'supervisor' => 'Supervisor / coordinador',
+        'operativo' => 'Personal operativo',
+        'auditor' => 'Consulta / auditor',
+    ];
+
+    protected $attributes = ['activo' => true, 'rol' => 'operativo'];
+
+    protected $fillable = ['name', 'email', 'password', 'rol', 'activo', 'empresa_id'];
+
+    protected $hidden = ['password', 'remember_token'];
+
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
+            'ultimo_acceso' => 'datetime',
             'password' => 'hashed',
+            'activo' => 'boolean',
         ];
+    }
+
+    public function empresa()
+    {
+        return $this->belongsTo(Empresa::class);
+    }
+
+    public function trabajador()
+    {
+        return $this->hasOne(Trabajador::class);
+    }
+
+    public function esRol(string ...$roles): bool
+    {
+        return $this->rol === 'superadmin' || in_array($this->rol, $roles, true);
+    }
+
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new \App\Notifications\RestablecerClave($token));
     }
 }
