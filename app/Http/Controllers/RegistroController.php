@@ -25,19 +25,29 @@ class RegistroController extends Controller
         'preop' => 'Preoperacionales',
         'ats' => 'Análisis de trabajo seguro',
         'alturas' => 'Permisos de trabajo en alturas',
+        'inspecciones' => 'Inspecciones',
+        'epp' => 'Entregas de EPP',
+        'permisos' => 'Permisos laborales',
     ];
+
+    /** Qué claves de formato entran en cada listado (patrón LIKE). */
+    public const CLAVES = ['preop' => 'preop_%', 'ats' => 'ats', 'alturas' => 'alturas', 'inspecciones' => 'insp_%', 'epp' => 'epp', 'permisos' => 'permiso'];
 
     public function index(Request $request, string $lista)
     {
         abort_unless(isset(self::LISTAS[$lista]), 404);
         $registros = Registro::visibles($request->user())
-            ->when($lista === 'preop', fn ($q) => $q->where('clave', 'like', 'preop_%'), fn ($q) => $q->where('clave', $lista))
+            ->where('clave', 'like', self::CLAVES[$lista])
             ->when($request->query('estado'), fn ($q, $e) => $q->where('estado', $e))
             ->when($request->query('resultado'), fn ($q, $r) => $q->where('resultado', $r))
             ->with(['user', 'vehiculo', 'firmas'])
             ->latest()->paginate(25)->withQueryString();
 
-        return view('registros.index', ['registros' => $registros, 'lista' => $lista, 'titulo' => self::LISTAS[$lista]]);
+        return view('registros.index', [
+            'registros' => $registros, 'lista' => $lista, 'titulo' => self::LISTAS[$lista],
+            'formatos' => Plantilla::where('clave', 'like', self::CLAVES[$lista])->orderBy('nombre')->get(['clave', 'nombre']),
+            'nombres' => in_array($lista, ['permisos', 'epp']) ? Trabajador::withTrashed()->pluck('nombre', 'id') : [],
+        ]);
     }
 
     /** Elegir vehículo para el preoperacional: primero los asignados al usuario. */
@@ -85,6 +95,9 @@ class RegistroController extends Controller
             if (! empty($c['ahora']) && empty($valores[$c['id']])) {
                 $valores[$c['id']] = now()->format('H:i');
             }
+            if (! empty($c['yo']) && empty($valores[$c['id']])) {
+                $valores[$c['id']] = $request->user()->trabajador?->id;
+            }
         }
 
         return view('registros.form', [
@@ -109,7 +122,19 @@ class RegistroController extends Controller
             'lat' => 'nullable|numeric|between:-90,90',
             'lng' => 'nullable|numeric|between:-180,180',
         ], [], Formato::atributos($def));
+        $request->validate(['diligenciado_at' => 'nullable|date|before_or_equal:now|after:-3 days'],
+            ['diligenciado_at.after' => 'El formato guardado sin conexión tiene más de 3 días; diligéncialo de nuevo.']);
         $resp = Formato::limpiar($def, $request->input('r', []));
+
+        // Un trabajador solo diligencia a su nombre los campos "yo" (p. ej. su propia solicitud de permiso).
+        foreach (Formato::campos($def) as $c) {
+            if (! empty($c['yo']) && ! $request->user()->esRol('admin_sst', 'supervisor', 'gestion_humana')) {
+                $resp[$c['id']] = $yo->id;
+            }
+        }
+        if ($clave === 'permiso') {
+            $resp = $this->calcularPermiso($resp);
+        }
 
         $vehiculo = null;
         if ($esPreop) {
@@ -159,6 +184,7 @@ class RegistroController extends Controller
                 'alertas' => $alertas ?: null,
                 'lat' => $request->input('lat'),
                 'lng' => $request->input('lng'),
+                'diligenciado_at' => $request->input('diligenciado_at'),
             ]);
 
             $firmantes = $esPreop
@@ -174,15 +200,19 @@ class RegistroController extends Controller
                 $vehiculo->update(['kilometraje' => $resp['kilometraje']]);
                 $this->guardarFirma($request, $registro->firmas()->first(), $registro);
             }
+            $registro->load('firmas')->actualizarEstado($request->user());
 
             return $registro;
         });
 
         Bitacora::log('registro_creado', $registro, ['clave' => $registro->clave, 'resultado' => $registro->resultado]);
 
-        $msg = $esPreop
-            ? ($noApto ? 'Preoperacional enviado: el vehículo quedó NO APTO. Tu supervisor fue notificado en el tablero.' : 'Preoperacional enviado. ¡Buen viaje!')
-            : 'Registro guardado. Ahora deben firmar los trabajadores y responsables.';
+        $msg = match (true) {
+            $esPreop && $noApto => 'Preoperacional enviado: el vehículo quedó NO APTO. Tu supervisor fue notificado en el tablero.',
+            $esPreop => 'Preoperacional enviado. ¡Buen viaje!',
+            $clave === 'permiso' => 'Solicitud guardada. Fírmala y queda a la espera de la firma de tu jefe y de gestión humana.',
+            default => 'Registro guardado. Ahora deben firmar los responsables.',
+        };
 
         return redirect()->route('registros.show', $registro)->with($noApto ? 'error' : 'ok', $msg);
     }
@@ -216,21 +246,21 @@ class RegistroController extends Controller
         abort_unless($firma->registro_id === $registro->id, 404);
         abort_if($firma->firmado_at, 422, 'Esta firma ya fue registrada.');
         abort_if(in_array($registro->estado, ['rechazado', 'cerrado']), 422, 'El registro ya no admite firmas.');
-
-        $user = $request->user();
-        $puede = $firma->trabajador?->user_id === $user->id || $registro->user_id === $user->id || $user->esRol('admin_sst', 'supervisor');
-        abort_unless($puede, 403, 'Solo el firmante, quien diligenció el formato o un supervisor pueden capturar esta firma.');
+        abort_unless($registro->puedeFirmar($firma, $request->user()), 403, empty($registro->definicion['firma_personal'])
+            ? 'Solo el firmante, quien diligenció el formato o un supervisor pueden capturar esta firma.'
+            : 'Esta firma solo la puede hacer la persona, desde su propio usuario.');
 
         $request->validate(['firma' => $this->reglaFirma($request, $firma->trabajador)]);
         $this->guardarFirma($request, $firma, $registro);
         $registro->load('firmas');
-        $registro->actualizarEstado();
+        $registro->actualizarEstado($request->user());
 
         return back()->with('ok', "Firma de {$firma->nombre} registrada.");
     }
 
     public function aprobar(Request $request, Registro $registro)
     {
+        abort_unless($registro->puedeDecidir($request->user()), 403);
         abort_unless($registro->estado === 'pendiente', 422, 'Solo se aprueban registros con todas las firmas.');
         if ($registro->resultado === 'no_apto') {
             return back()->with('error', 'No se puede aprobar: hay condiciones críticas sin resolver. Recházalo y que se diligencie de nuevo.');
@@ -243,6 +273,7 @@ class RegistroController extends Controller
 
     public function rechazar(Request $request, Registro $registro)
     {
+        abort_unless($registro->puedeDecidir($request->user()), 403);
         abort_unless(in_array($registro->estado, ['borrador', 'pendiente', 'enviado']), 422);
         $datos = $request->validate(['motivo_rechazo' => 'required|string|max:500']);
         $registro->update($datos + ['estado' => 'rechazado', 'aprobado_por' => $request->user()->id, 'aprobado_at' => now()]);
@@ -279,8 +310,9 @@ class RegistroController extends Controller
     private function exigirTrabajador(Request $request, Plantilla $plantilla): ?Trabajador
     {
         $yo = $request->user()->trabajador;
-        if ($plantilla->esPreoperacional() && ! $yo) {
-            abort(403, 'Tu usuario no está vinculado a un trabajador. Pide al administrador SST que lo vincule para poder hacer preoperacionales.');
+        $pideYo = collect(Formato::campos($plantilla->definicion))->contains(fn ($c) => ! empty($c['yo']));
+        if (($plantilla->esPreoperacional() || $pideYo) && ! $yo) {
+            abort(403, 'Tu usuario no está vinculado a un trabajador. Pide al administrador SST que lo vincule para poder diligenciar este formato.');
         }
 
         return $yo;
@@ -311,6 +343,36 @@ class RegistroController extends Controller
         if ($errores) {
             throw ValidationException::withMessages($errores);
         }
+    }
+
+    /** Totales del permiso (FT-SST-057): horas entre salida y regreso, o días calendario entre desde y hasta. */
+    private function calcularPermiso(array $r): array
+    {
+        $porHoras = ($r['modalidad'] ?? '') === 'Horas';
+        $faltan = $porHoras ? ['hora_salida', 'hora_regreso'] : ['desde', 'hasta'];
+        $errores = collect($faltan)->filter(fn ($k) => empty($r[$k]))->mapWithKeys(fn ($k) => ["r.$k" => 'Este dato es obligatorio para un permiso por '.strtolower($r['modalidad'] ?? 'días').'.']);
+        if ($errores->isNotEmpty()) {
+            throw ValidationException::withMessages($errores->all());
+        }
+        if ($porHoras) {
+            $min = \Illuminate\Support\Carbon::parse($r['hora_salida'])->diffInMinutes(\Illuminate\Support\Carbon::parse($r['hora_regreso']), false);
+            if ($min <= 0) {
+                throw ValidationException::withMessages(['r.hora_regreso' => 'La hora de regreso debe ser posterior a la de salida.']);
+            }
+            $r['total_horas'] = round($min / 60, 2);
+            $r['total_dias'] = null;
+            $r['desde'] = $r['hasta'] = null;
+        } else {
+            $dias = \Illuminate\Support\Carbon::parse($r['desde'])->diffInDays(\Illuminate\Support\Carbon::parse($r['hasta']), false);
+            if ($dias < 0) {
+                throw ValidationException::withMessages(['r.hasta' => 'La fecha final no puede ser anterior a la inicial.']);
+            }
+            $r['total_dias'] = (int) $dias + 1;
+            $r['total_horas'] = null;
+            $r['hora_salida'] = $r['hora_regreso'] = null;
+        }
+
+        return $r;
     }
 
     private function reglaFirma(Request $request, ?Trabajador $t): array

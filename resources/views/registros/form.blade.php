@@ -2,8 +2,9 @@
 @section('titulo', $plantilla->nombre)
 @section('contenido')
 @php $campos = collect(\App\Support\Formato::campos($def))->groupBy('seccion'); @endphp
-<form method="POST" action="{{ route('registros.store', $plantilla->clave) }}" x-data="gps" class="mx-auto max-w-2xl space-y-4">
+<form method="POST" action="{{ route('registros.store', $plantilla->clave) }}" x-data="gps" data-offline="{{ $plantilla->nombre }}" class="mx-auto max-w-2xl space-y-4">
     @csrf
+    <input type="hidden" name="diligenciado_at" value="{{ old('diligenciado_at') }}">
     <input type="hidden" name="lat" data-lat><input type="hidden" name="lng" data-lng>
 
     <div>
@@ -66,7 +67,7 @@
             </div>
             @if(!empty($sec['ayuda']))<p class="pt-2 text-xs text-gray-500">{{ $sec['ayuda'] }}</p>@endif
             <div class="divide-y divide-gray-100">
-                @foreach($campos[$i] ?? [] as $c)
+                @foreach(($campos[$i] ?? collect())->reject(fn ($c) => !empty($c['calculado'])) as $c)
                     @include('partials.campo', ['c' => $c, 'v' => $valores[$c['id']] ?? null])
                 @endforeach
             </div>

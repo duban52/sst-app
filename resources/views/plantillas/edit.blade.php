@@ -71,9 +71,11 @@
         <button class="btn btn-primario flex-1 shadow-lg">Guardar nueva versión</button>
     </div>
 </form>
+@if(isset(\App\Support\PlantillasBase::todas()[$p->clave]))
 <form method="POST" action="{{ route('plantillas.restaurar', $p) }}" class="mt-4" onsubmit="return confirm('Se reemplazará el formato por el original. ¿Continuar?')">@csrf
     <button class="text-sm text-gray-500 underline">Restaurar formato original</button>
 </form>
+@endif
 
 <script>
     document.addEventListener('alpine:init', () => {
@@ -103,7 +105,9 @@
                 [arr[i], arr[j]] = [arr[j], arr[i]];
             },
             serializar() {
+                const { secciones: _s, ...extra } = def;
                 return JSON.stringify({
+                    ...extra,
                     secciones: this.secciones.map(({ _op, _fa, _al, ...s }) => {
                         const out = { ...s, campos: s.campos.map(({ _nuevo, _op, _fa, _al, ...c }) => {
                             const r = { ...c };

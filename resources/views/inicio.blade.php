@@ -19,6 +19,22 @@
             <a href="{{ route('registros.create', 'alturas') }}" class="card flex flex-col items-center gap-1 text-center">
                 <span class="text-3xl" aria-hidden="true">🪜</span><span class="text-sm font-semibold">Permiso de alturas</span>
             </a>
+            <a href="{{ route('registros.index', 'inspecciones') }}" class="card flex flex-col items-center gap-1 text-center">
+                <span class="text-3xl" aria-hidden="true">🔍</span><span class="text-sm font-semibold">Inspección</span>
+            </a>
+            <a href="{{ route('registros.create', 'epp') }}" class="card flex flex-col items-center gap-1 text-center">
+                <span class="text-3xl" aria-hidden="true">🦺</span><span class="text-sm font-semibold">Entrega de EPP</span>
+            </a>
+            @if($yo)
+                <a href="{{ route('registros.create', 'permiso') }}" class="card flex flex-col items-center gap-1 text-center">
+                    <span class="text-3xl" aria-hidden="true">🗓️</span><span class="text-sm font-semibold">Pedir permiso</span>
+                </a>
+            @endif
+        </div>
+    @elseif($u->rol === 'gestion_humana')
+        <div class="grid grid-cols-2 gap-2">
+            <a href="{{ route('registros.index', 'permisos') }}" class="card flex flex-col items-center gap-1 text-center"><span class="text-3xl" aria-hidden="true">🗓️</span><span class="text-sm font-semibold">Permisos laborales</span></a>
+            <a href="{{ route('ausentismo.index') }}" class="card flex flex-col items-center gap-1 text-center"><span class="text-3xl" aria-hidden="true">📊</span><span class="text-sm font-semibold">Ausentismo</span></a>
         </div>
     @endif
 

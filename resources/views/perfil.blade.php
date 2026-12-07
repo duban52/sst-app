@@ -24,6 +24,16 @@
     @endif
 
     <section class="card">
+        <h2 class="mb-1 font-semibold">Verificación en dos pasos</h2>
+        <p class="mb-3 text-sm text-gray-600">{{ $user->dos_factores ? 'Activa: al ingresar te pedimos un código que llega a tu correo.' : 'Además de la contraseña, te pedimos un código que llega a tu correo. Recomendada para administradores.' }}</p>
+        <form method="POST" action="{{ route('perfil.2fa') }}" class="flex gap-2">@csrf
+            <input name="actual" type="password" required class="campo" placeholder="Contraseña actual" autocomplete="current-password" aria-label="Contraseña actual">
+            <button class="btn {{ $user->dos_factores ? 'btn-sec' : 'btn-primario' }} shrink-0">{{ $user->dos_factores ? 'Desactivar' : 'Activar' }}</button>
+        </form>
+        @error('actual')<p class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
+    </section>
+
+    <section class="card">
         <h2 class="mb-3 font-semibold">Cambiar contraseña</h2>
         <form method="POST" action="{{ route('perfil.clave') }}" class="space-y-3">@csrf @method('PUT')
             <div><label class="etiqueta" for="actual">Contraseña actual</label><input id="actual" name="actual" type="password" required class="campo" autocomplete="current-password"></div>

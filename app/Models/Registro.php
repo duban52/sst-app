@@ -28,6 +28,7 @@ class Registro extends Model
         'alertas' => 'array',
         'aprobado_at' => 'datetime',
         'cerrado_at' => 'datetime',
+        'diligenciado_at' => 'datetime',
     ];
 
     public function plantilla()
@@ -55,7 +56,7 @@ class Registro extends Model
         return $this->belongsTo(User::class, 'aprobado_por');
     }
 
-    /** El personal operativo solo ve lo que diligenció o lo que debe firmar. */
+    /** El personal operativo solo ve lo que diligenció o lo que debe firmar; gestión humana además ve permisos y EPP. */
     public function scopeVisibles(Builder $q, User $user): Builder
     {
         if ($user->esRol('gerencia', 'admin_sst', 'supervisor', 'auditor')) {
@@ -64,17 +65,38 @@ class Registro extends Model
         $tid = $user->trabajador?->id;
 
         return $q->where(fn ($w) => $w->where('user_id', $user->id)
-            ->when($tid, fn ($w) => $w->orWhereHas('firmas', fn ($f) => $f->where('trabajador_id', $tid))));
+            ->when($tid, fn ($w) => $w->orWhereHas('firmas', fn ($f) => $f->where('trabajador_id', $tid)))
+            ->when($user->rol === 'gestion_humana', fn ($w) => $w->orWhereIn('clave', ['permiso', 'epp'])));
+    }
+
+    /** aprobacion: firmas y luego visto bueno del supervisor; firmas: las firmas son la aprobación; registro: queda enviado. */
+    public function flujo(): string
+    {
+        return $this->esPreoperacional() ? 'registro' : ($this->definicion['flujo'] ?? 'aprobacion');
+    }
+
+    /** Quién puede capturar una firma: el firmante; en formatos de campo, también quien diligenció o un supervisor (un solo celular para la cuadrilla). */
+    public function puedeFirmar(Firma $f, User $u): bool
+    {
+        if ($f->firmado_at || in_array($this->estado, ['rechazado', 'cerrado'])) {
+            return false;
+        }
+        if ($f->trabajador?->user_id === $u->id) {
+            return true;
+        }
+
+        return empty($this->definicion['firma_personal']) && ($this->user_id === $u->id || $u->esRol('admin_sst', 'supervisor'));
+    }
+
+    /** Puede aprobar o rechazar: supervisor o SST; los permisos laborales, también gestión humana. */
+    public function puedeDecidir(User $u): bool
+    {
+        return $u->esRol('supervisor', 'admin_sst') || ($this->clave === 'permiso' && $u->rol === 'gestion_humana');
     }
 
     public function esPreoperacional(): bool
     {
         return str_starts_with($this->clave, 'preop_');
-    }
-
-    public function requiereAprobacion(): bool
-    {
-        return ! $this->esPreoperacional();
     }
 
     /** Con una sola firma el contenido queda bloqueado: lo firmado no se puede cambiar. */
@@ -93,13 +115,18 @@ class Registro extends Model
         return $this->firmas->every(fn ($f) => $f->firmado_at);
     }
 
-    /** Tras cada firma: si ya firmaron todos, pasa a aprobación. */
-    public function actualizarEstado(): void
+    /** Tras cada firma: si ya firmaron todos, sigue según el flujo del formato. */
+    public function actualizarEstado(?User $quien = null): void
     {
-        if ($this->estado === 'borrador' && $this->firmasCompletas()) {
-            $this->estado = $this->requiereAprobacion() ? 'pendiente' : 'enviado';
-            $this->save();
+        if ($this->estado !== 'borrador' || ! $this->firmasCompletas()) {
+            return;
         }
+        match ($this->flujo()) {
+            'firmas' => $this->fill(['estado' => 'aprobado', 'aprobado_por' => $quien?->id, 'aprobado_at' => now()]),
+            'registro' => $this->estado = 'enviado',
+            default => $this->estado = 'pendiente',
+        };
+        $this->save();
     }
 
     public function titulo(): string

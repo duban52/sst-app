@@ -18,11 +18,12 @@ class User extends Authenticatable
         'gerencia' => 'Gerencia',
         'admin_sst' => 'Administrador SST',
         'supervisor' => 'Supervisor / coordinador',
+        'gestion_humana' => 'Gestión humana',
         'operativo' => 'Personal operativo',
         'auditor' => 'Consulta / auditor',
     ];
 
-    protected $attributes = ['activo' => true, 'rol' => 'operativo'];
+    protected $attributes = ['activo' => true, 'rol' => 'operativo', 'dos_factores' => false];
 
     protected $fillable = ['name', 'email', 'password', 'rol', 'activo', 'empresa_id'];
 
@@ -35,6 +36,7 @@ class User extends Authenticatable
             'ultimo_acceso' => 'datetime',
             'password' => 'hashed',
             'activo' => 'boolean',
+            'dos_factores' => 'boolean',
         ];
     }
 

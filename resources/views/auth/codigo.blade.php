@@ -1,0 +1,17 @@
+@extends('layouts.invitado')
+@section('titulo', 'Código de acceso')
+@section('contenido')
+<form method="POST" action="{{ route('2fa') }}" class="space-y-4">
+    @csrf
+    <p class="text-sm text-gray-700">Enviamos un código de 6 dígitos a <b>{{ $email }}</b>. Vence en 10 minutos.</p>
+    <div>
+        <label class="etiqueta" for="codigo">Código</label>
+        <input id="codigo" name="codigo" required autofocus inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" class="campo text-center text-2xl tracking-[0.5em]">
+        @error('codigo')<p class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
+    </div>
+    <button class="btn btn-primario w-full">Verificar</button>
+</form>
+<form method="POST" action="{{ route('2fa.reenviar') }}" class="mt-3 text-center">@csrf
+    <button class="text-sm text-marca-600 underline">Enviar otro código</button>
+</form>
+@endsection

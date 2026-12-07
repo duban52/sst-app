@@ -30,6 +30,10 @@ class PlantillasBase
             'preop_motocarro' => ['Inspección preoperacional de motocarro', 'FT-SST-PRE-03', self::motocarro()],
             'ats' => ['Análisis de trabajo seguro (ATS)', 'FT-SST-038', self::ats()],
             'alturas' => ['Permiso de trabajo seguro en alturas', 'FT-SST-034', self::alturas()],
+            'permiso' => ['Solicitud de permiso', 'FT-SST-057', self::permiso()],
+            'epp' => ['Entrega de elementos de protección personal', 'FT-SST-EPP-01', self::epp()],
+            'insp_caidas' => ['Inspección de equipos de protección contra caídas', 'FT-SST-INS-01', self::inspCaidas()],
+            'insp_emergencias' => ['Inspección de botiquín, extintor y camilla', 'FT-SST-INS-02', self::inspEmergencias()],
         ];
     }
 
@@ -358,6 +362,157 @@ class PlantillasBase
                 ['id' => 'resp_emergencias', 'label' => 'Responsable de activar el plan de emergencias', 'tipo' => 'persona', 'requerido' => true],
                 ['id' => 'coordinador', 'label' => 'Coordinador de trabajo en alturas', 'tipo' => 'persona', 'requerido' => true],
                 ['id' => 'ayudante_seguridad', 'label' => 'Ayudante de seguridad (cuando aplique)', 'tipo' => 'persona'],
+            ]],
+        ]];
+    }
+
+    /** FT-SST-057. Las firmas del jefe inmediato y de gestión humana son la aprobación. */
+    public static function permiso(): array
+    {
+        return ['flujo' => 'firmas', 'firma_personal' => true, 'secciones' => [
+            ['titulo' => 'Solicitante', 'campos' => [
+                ['id' => 'empleado', 'label' => 'Empleado solicitante', 'tipo' => 'persona', 'requerido' => true, 'yo' => true, 'memoria' => false],
+                ['id' => 'fecha_permiso', 'label' => 'Fecha del permiso', 'tipo' => 'date', 'requerido' => true],
+            ]],
+            ['titulo' => 'Tiempo de permiso', 'ayuda' => 'Por horas: hora de salida y de regreso. Por días: desde y hasta.', 'campos' => [
+                ['id' => 'modalidad', 'label' => 'El permiso es por', 'tipo' => 'select', 'opciones' => ['Horas', 'Días'], 'requerido' => true, 'memoria' => false],
+                ['id' => 'hora_salida', 'label' => 'Hora de salida', 'tipo' => 'time', 'si' => ['modalidad', 'Horas']],
+                ['id' => 'hora_regreso', 'label' => 'Hora de regreso', 'tipo' => 'time', 'si' => ['modalidad', 'Horas']],
+                ['id' => 'desde', 'label' => 'Desde', 'tipo' => 'date', 'si' => ['modalidad', 'Días']],
+                ['id' => 'hasta', 'label' => 'Hasta', 'tipo' => 'date', 'si' => ['modalidad', 'Días']],
+                ['id' => 'total_horas', 'label' => 'Total horas', 'tipo' => 'number', 'calculado' => true],
+                ['id' => 'total_dias', 'label' => 'Total días', 'tipo' => 'number', 'calculado' => true],
+            ]],
+            ['titulo' => 'Motivo', 'campos' => [
+                ['id' => 'motivo', 'label' => 'Motivo de salida', 'tipo' => 'select', 'requerido' => true, 'memoria' => false, 'opciones' => [
+                    'Calamidad doméstica', 'Diligencia personal', 'Capacitación', 'Cita médica', 'Permiso compensado', 'Por estudios', 'Día de la familia', 'Otro',
+                ]],
+                ['id' => 'detalle', 'label' => 'Detalle del motivo', 'tipo' => 'textarea'],
+            ]],
+            ['titulo' => 'Para gestión humana', 'ayuda' => 'Solo gestión humana descuenta los permisos cruzados con horas extras.', 'campos' => [
+                ['id' => 'remunerado', 'label' => 'Permiso remunerado', 'tipo' => 'select', 'opciones' => self::SINO, 'memoria' => false, 'requerido' => false],
+                ['id' => 'horas_extras', 'label' => 'Cruza con horas extras', 'tipo' => 'select', 'opciones' => self::SINO, 'memoria' => false, 'requerido' => false],
+                ['id' => 'observaciones', 'label' => 'Observaciones', 'tipo' => 'textarea', 'memoria' => false],
+            ]],
+            ['titulo' => 'Firmas', 'campos' => [
+                ['id' => 'jefe', 'label' => 'Jefe inmediato', 'tipo' => 'persona', 'requerido' => true],
+                ['id' => 'gestion_humana', 'label' => 'Auxiliar de gestión humana', 'tipo' => 'persona', 'requerido' => true],
+            ]],
+        ]];
+    }
+
+    /** Constancia de entrega de EPP con firma de quien recibe (Res. 2400 de 1979, art. 176-177; Decreto 1072, 2.2.4.6.24). */
+    public static function epp(): array
+    {
+        return ['flujo' => 'registro', 'secciones' => [
+            ['titulo' => 'Entrega', 'campos' => [
+                ['id' => 'trabajador', 'label' => 'Trabajador que recibe', 'tipo' => 'persona', 'rol_firma' => 'Recibe', 'requerido' => true, 'memoria' => false],
+                ['id' => 'fecha', 'label' => 'Fecha de entrega', 'tipo' => 'date', 'requerido' => true, 'hoy' => true],
+                ['id' => 'motivo', 'label' => 'Tipo de entrega', 'tipo' => 'select', 'requerido' => true, 'memoria' => false,
+                    'opciones' => ['Primera entrega (ingreso)', 'Dotación periódica', 'Reposición por desgaste o daño', 'Reposición por pérdida']],
+                ['id' => 'elementos', 'label' => 'Elementos entregados', 'tipo' => 'multi', 'requerido' => true, 'memoria' => false, 'opciones' => [
+                    'Casco dieléctrico con barbuquejo', 'Gafas de seguridad', 'Guantes dieléctricos', 'Guantes de vaqueta', 'Guantes de nitrilo',
+                    'Botas de seguridad dieléctricas', 'Arnés de cuerpo completo', 'Eslinga de posicionamiento', 'Eslinga con absorbedor de impacto',
+                    'Conector de anclaje (tie off)', 'Mosquetones', 'Línea de vida', 'Protector auditivo', 'Tapabocas o respirador',
+                    'Chaleco reflectivo', 'Impermeable', 'Bloqueador solar', 'Casco de motociclista', 'Rodilleras y coderas',
+                ]],
+                ['id' => 'otros', 'label' => 'Otros elementos y cantidades', 'tipo' => 'textarea', 'memoria' => false],
+                ['id' => 'capacitado', 'label' => '¿Se explicó el uso, cuidado y reposición de los elementos?', 'tipo' => 'select', 'opciones' => self::SINO, 'fallas' => ['No'], 'requerido' => true, 'memoria' => false],
+            ]],
+            ['titulo' => 'Quien entrega', 'campos' => [
+                ['id' => 'entrega', 'label' => 'Quien entrega', 'tipo' => 'persona', 'rol_firma' => 'Entrega', 'requerido' => true],
+            ]],
+        ]];
+    }
+
+    /** Inspección antes de cada uso y periódica de equipos contra caídas (Res. 4272 de 2021). */
+    public static function inspCaidas(): array
+    {
+        $esc = ['opciones' => ['Cumple', 'No cumple', 'No aplica'], 'fallas' => ['No cumple'], 'alertas' => []];
+
+        return ['flujo' => 'registro', 'secciones' => [
+            ['titulo' => 'Equipo', 'campos' => [
+                ['id' => 'tipo_inspeccion', 'label' => 'Tipo de inspección', 'tipo' => 'select', 'opciones' => ['Antes del uso', 'Periódica (persona competente)'], 'requerido' => true],
+                ['id' => 'equipo', 'label' => 'Equipo inspeccionado', 'tipo' => 'select', 'requerido' => true, 'memoria' => true, 'opciones' => [
+                    'Arnés de cuerpo completo', 'Eslinga de posicionamiento', 'Eslinga con absorbedor de impacto', 'Línea de vida autorretráctil',
+                    'Conector de anclaje (tie off)', 'Mosquetón', 'Línea de vida portátil', 'Descendedor o freno',
+                ]],
+                ['id' => 'serial', 'label' => 'Serial o código interno', 'tipo' => 'text', 'requerido' => true, 'memoria' => true],
+                ['id' => 'fabricante', 'label' => 'Fabricante y referencia', 'tipo' => 'text', 'memoria' => true],
+                ['id' => 'fecha_fabricacion', 'label' => 'Fecha de fabricación', 'tipo' => 'date', 'memoria' => true],
+            ]],
+            ['titulo' => 'Cintas, cuerdas y costuras', 'escala' => $esc, 'campos' => self::checks([
+                ['cintas', 'Sin cortes, quemaduras, deshilachado, decoloración o rigidez', self::C],
+                ['costuras', 'Costuras completas, sin hilos rotos o sueltos', self::C],
+                ['quimicos', 'Sin contacto con químicos, pintura o grasa', self::C],
+                ['etiqueta', 'Etiqueta legible (fabricante, serial, norma, fecha)'],
+            ])],
+            ['titulo' => 'Partes metálicas', 'escala' => $esc, 'campos' => self::checks([
+                ['argollas', 'Argollas en D sin deformación, fisuras ni corrosión', self::C],
+                ['hebillas', 'Hebillas y ajustadores funcionan y aseguran', self::C],
+                ['ganchos', 'Ganchos y mosquetones con cierre automático y doble seguro', self::C],
+                ['bordes', 'Sin bordes filosos ni rebabas'],
+            ])],
+            ['titulo' => 'Absorbedor e indicadores', 'escala' => $esc, 'campos' => self::checks([
+                ['absorbedor', 'Absorbedor de impacto sin activar ni abierto', self::C],
+                ['indicador', 'Indicador de impacto sin activar (el equipo no ha detenido una caída)', self::C],
+                ['retractil', 'Línea retráctil recoge y bloquea correctamente', self::C],
+            ])],
+            ['titulo' => 'Resultado', 'campos' => [
+                ['id' => 'concepto', 'label' => 'Concepto', 'tipo' => 'select', 'opciones' => ['Apto para uso', 'Retirar de servicio'], 'fallas' => ['Retirar de servicio'], 'critico' => true, 'requerido' => true, 'memoria' => false],
+                ['id' => 'observaciones', 'label' => 'Observaciones', 'tipo' => 'textarea'],
+                ['id' => 'inspector', 'label' => 'Inspeccionado por', 'tipo' => 'persona', 'rol_firma' => 'Inspector', 'requerido' => true],
+            ]],
+        ]];
+    }
+
+    /** Recursos para emergencias (Decreto 1072, 2.2.4.6.25; Res. 0312, estándar de plan de emergencias). */
+    public static function inspEmergencias(): array
+    {
+        $esc = ['opciones' => ['Cumple', 'No cumple', 'No aplica'], 'fallas' => ['No cumple'], 'alertas' => []];
+
+        return ['flujo' => 'registro', 'secciones' => [
+            ['titulo' => 'Lugar', 'campos' => [
+                ['id' => 'ubicacion', 'label' => 'Sede, área o vehículo', 'tipo' => 'text', 'requerido' => true, 'memoria' => true],
+            ]],
+            ['titulo' => 'Extintor', 'escala' => $esc, 'campos' => [
+                ...self::checks([
+                    ['ext_acceso', 'Visible, señalizado y sin obstáculos'],
+                    ['ext_presion', 'Manómetro en zona verde', self::C],
+                    ['ext_sello', 'Pasador y sello de seguridad en su sitio'],
+                    ['ext_cuerpo', 'Cilindro, manguera y boquilla en buen estado'],
+                ]),
+                ['id' => 'ext_vence', 'label' => 'Fecha de vencimiento de la recarga', 'tipo' => 'date', 'memoria' => true],
+            ]],
+            ['titulo' => 'Botiquín', 'escala' => $esc, 'campos' => self::checks([
+                ['bot_completo', 'Elementos completos según el listado'],
+                ['bot_vencidos', 'Sin elementos vencidos'],
+                ['bot_limpio', 'Limpio, ordenado y señalizado'],
+            ])],
+            ['titulo' => 'Camilla', 'escala' => $esc, 'campos' => self::checks([
+                ['cam_estado', 'Camilla sin daños, con inmovilizadores y correas'],
+                ['cam_acceso', 'Ubicada en lugar accesible y señalizado'],
+            ])],
+            ['titulo' => 'Responsable', 'campos' => [
+                ['id' => 'observaciones', 'label' => 'Observaciones', 'tipo' => 'textarea'],
+                ['id' => 'inspector', 'label' => 'Inspeccionado por', 'tipo' => 'persona', 'rol_firma' => 'Inspector', 'requerido' => true],
+            ]],
+        ]];
+    }
+
+    /** Punto de partida de una inspección nueva creada por la empresa. */
+    public static function inspeccionVacia(): array
+    {
+        return ['flujo' => 'registro', 'secciones' => [
+            ['titulo' => 'Lugar o equipo', 'campos' => [
+                ['id' => 'ubicacion', 'label' => 'Lugar, área o equipo inspeccionado', 'tipo' => 'text', 'requerido' => true, 'memoria' => true],
+            ]],
+            ['titulo' => 'Ítems', 'escala' => ['opciones' => ['Cumple', 'No cumple', 'No aplica'], 'fallas' => ['No cumple'], 'alertas' => []], 'campos' => [
+                ['id' => 'item_1', 'label' => 'Primer ítem a revisar', 'tipo' => 'check'],
+            ]],
+            ['titulo' => 'Responsable', 'campos' => [
+                ['id' => 'observaciones', 'label' => 'Observaciones', 'tipo' => 'textarea'],
+                ['id' => 'inspector', 'label' => 'Inspeccionado por', 'tipo' => 'persona', 'rol_firma' => 'Inspector', 'requerido' => true],
             ]],
         ]];
     }

@@ -4,6 +4,11 @@ Gestión documental y de procesos del SG-SST (Decreto 1072/2015, Res. 0312/2019,
 Fase 1: autenticación, empresas, usuarios y roles, trabajadores, vehículos, preoperacionales (moto, carro, motocarro) con memoria,
 ATS y permiso de trabajo en alturas con firmas, aprobación e impresión a PDF, formatos editables y tablero.
 
+Fase 2: permisos laborales (FT-SST-057) con firmas del jefe y gestión humana, incapacidades e indicador de ausentismo,
+entregas de EPP, inspecciones configurables (equipos contra caídas, botiquín y extintor), alertas diarias por correo de
+vencimientos (30, 15, 7 y 1 día), verificación en dos pasos opcional por código al correo y modo sin conexión
+(los formatos abiertos con señal se llenan sin ella y se envían solos al volver).
+
 Stack: Laravel 13, PHP 8.3+, MySQL 8, Tailwind 4 + Alpine (Vite).
 
 ## Desarrollo (Laragon)
@@ -17,7 +22,8 @@ php artisan test
 ```
 
 El seeder crea INTERYA S.A.S con datos ficticios. Usuarios (contraseña `SEED_PASSWORD`, por defecto `Demo.SST.2026`):
-`super@sst.test`, `admin@sst.test`, `supervisor@sst.test`, `gerencia@sst.test`, `tecnico@sst.test`, `tecnico2@sst.test`, `conductor@sst.test`.
+`super@sst.test`, `admin@sst.test`, `supervisor@sst.test`, `gerencia@sst.test`, `gestion@sst.test`, `tecnico@sst.test`, `tecnico2@sst.test`, `conductor@sst.test`.
+Alertas de vencimientos a mano: `php artisan sst:alertas` (en producción las corre el cron del scheduler a las 7:00).
 **No ejecutar el seeder en producción.**
 
 ## Despliegue en Ubuntu Server 24.04 + Apache

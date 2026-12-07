@@ -5,7 +5,10 @@
     $req = $c['requerido'] ? 'required' : '';
     $marcar = array_merge($c['fallas'], $c['alertas']);
 @endphp
-<div class="py-3" id="campo-{{ $id }}">
+@php [$siCampo, $siValor] = $c['si'] ?? [null, null]; @endphp
+{{-- 'si' => [campo, valor]: solo se muestra cuando ese otro campo tiene ese valor (o aún no se ha elegido). --}}
+<div class="py-3" id="campo-{{ $id }}" @if($siCampo) x-data="{ ver: true }" x-show="ver"
+     x-init="const f = $el.closest('form'); const upd = () => ver = [@js($siValor), undefined].includes(f.querySelector('[name=&quot;r[{{ $siCampo }}]&quot;]:checked')?.value); f.addEventListener('change', upd); upd()" @endif>
     @if(in_array($c['tipo'], ['check', 'select']))
         <div x-data="{ v: @js($v) }">
             <p class="etiqueta">{{ $c['label'] }} @if(!empty($c['critico']))<span class="chip bg-red-100 text-red-700">crítico</span>@endif</p>

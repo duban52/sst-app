@@ -40,6 +40,16 @@ class PerfilController extends Controller
         return response(Storage::get($yo->firma_path), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'private, no-store']);
     }
 
+    public function dosFactores(Request $request)
+    {
+        $request->validate(['actual' => 'required|current_password']);
+        $activo = ! $request->user()->dos_factores;
+        $request->user()->forceFill(['dos_factores' => $activo])->save();
+        Bitacora::log($activo ? '2fa_activado' : '2fa_desactivado');
+
+        return back()->with('ok', $activo ? 'Verificación en dos pasos activada: al ingresar te pediremos un código enviado a tu correo.' : 'Verificación en dos pasos desactivada.');
+    }
+
     public function clave(Request $request)
     {
         $request->validate([

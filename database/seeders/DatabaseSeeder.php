@@ -33,6 +33,7 @@ class DatabaseSeeder extends Seeder
             ['Juan Téllez Técnico', '1000000004', 'Técnico instalador', 'operativo', 'tecnico@sst.test'],
             ['Pedro Mejía Técnico', '1000000005', 'Técnico instalador', 'operativo', 'tecnico2@sst.test'],
             ['Andrés Mora Conductor', '1000000006', 'Conductor', 'operativo', 'conductor@sst.test'],
+            ['Sofía Lara Talento Humano', '1000000008', 'Auxiliar de gestión humana', 'gestion_humana', 'gestion@sst.test'],
             ['Diego Salas Auxiliar', '1000000007', 'Auxiliar técnico', null, null],
         ];
         $t = [];

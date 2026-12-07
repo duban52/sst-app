@@ -9,7 +9,7 @@
     <title>@yield('titulo') · {{ config('app.name') }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="flex min-h-screen items-center justify-center bg-gradient-to-b from-marca-600 to-marca-700 p-4 antialiased">
+<body data-invitado class="flex min-h-screen items-center justify-center bg-gradient-to-b from-marca-600 to-marca-700 p-4 antialiased">
 <main class="w-full max-w-sm">
     <div class="mb-6 flex flex-col items-center text-white">
         <img src="/icono.svg" alt="" class="mb-3 h-14 w-14 rounded-2xl bg-white p-1.5 shadow">

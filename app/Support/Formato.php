@@ -60,6 +60,9 @@ class Formato
     {
         $r = [];
         foreach (self::campos($def) as $c) {
+            if (! empty($c['calculado'])) {
+                continue;
+            }
             $base = $c['requerido'] ? ['required'] : ['nullable'];
             $k = 'r.'.$c['id'];
             switch ($c['tipo']) {

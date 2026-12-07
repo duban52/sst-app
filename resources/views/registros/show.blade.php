@@ -7,7 +7,8 @@
         <div>
             <p class="text-xs text-gray-500">{{ $r->definicion['codigo'] ?? '' }} · No. {{ $r->id }} · versión {{ $r->plantilla_version }}</p>
             <h1 class="text-xl font-bold">{{ $r->titulo() }}</h1>
-            <p class="text-sm text-gray-600">{{ $r->created_at->format('d/m/Y g:i a') }} · por {{ $r->user->name }}</p>
+            <p class="text-sm text-gray-600">{{ ($r->diligenciado_at ?? $r->created_at)->format('d/m/Y g:i a') }} · por {{ $r->user->name }}</p>
+            @if($r->diligenciado_at)<p class="text-xs text-amber-700">Diligenciado sin conexión; llegó al sistema el {{ $r->created_at->format('d/m/Y g:i a') }}.</p>@endif
         </div>
         <a href="{{ route('registros.imprimir', $r) }}" target="_blank" class="btn btn-sec shrink-0">PDF</a>
     </div>
@@ -39,12 +40,13 @@
         <h2 class="mb-2 font-semibold">Firmas ({{ $r->firmas->whereNotNull('firmado_at')->count() }} de {{ $r->firmas->count() }})</h2>
         <div class="divide-y divide-gray-100">
             @foreach($r->firmas as $f)
-                @php $puede = !$f->firmado_at && !in_array($r->estado, ['rechazado', 'cerrado']) && ($f->trabajador?->user_id === $u->id || $r->user_id === $u->id || $u->esRol('admin_sst', 'supervisor')); @endphp
+                @php $puede = $r->puedeFirmar($f, $u); @endphp
                 <div class="py-3" x-data="{ abierto: false }">
                     <div class="flex items-center justify-between gap-2">
                         <div>
                             <p class="font-medium">{{ $f->nombre }}</p>
                             <p class="text-xs text-gray-500">{{ $f->rol }} · CC {{ $f->cedula }}</p>
+                            @if(!$f->firmado_at && !$puede && !empty($r->definicion['firma_personal']) && !in_array($r->estado, ['rechazado', 'cerrado']))<p class="text-xs text-gray-500">Firma desde su propio usuario.</p>@endif
                         </div>
                         @if($f->firmado_at)
                             <div class="text-right">
@@ -77,12 +79,12 @@
 
     {{-- Acciones --}}
     <div class="flex flex-wrap gap-2">
-        @if($r->estado === 'pendiente' && $u->esRol('supervisor', 'admin_sst'))
+        @if($r->estado === 'pendiente' && $r->puedeDecidir($u))
             <form method="POST" action="{{ route('registros.aprobar', $r) }}" class="flex-1">@csrf
                 <button class="btn btn-ok w-full" @disabled($r->resultado === 'no_apto')>Aprobar</button>
             </form>
         @endif
-        @if($r->estado === 'aprobado' && $u->esRol('operativo', 'supervisor', 'admin_sst', 'gerencia'))
+        @if($r->estado === 'aprobado' && $r->flujo() === 'aprobacion' && $u->esRol('operativo', 'supervisor', 'admin_sst', 'gerencia'))
             <form method="POST" action="{{ route('registros.cerrar', $r) }}" class="flex-1">@csrf
                 <button class="btn btn-primario w-full">Cerrar trabajo (terminado)</button>
             </form>
@@ -91,7 +93,7 @@
             <a href="{{ route('registros.create', ['clave' => 'alturas', 'desde' => $r->id]) }}" class="btn btn-sec flex-1">Crear permiso de alturas con estos datos</a>
         @endif
     </div>
-    @if(in_array($r->estado, ['borrador', 'pendiente', 'enviado']) && $u->esRol('supervisor', 'admin_sst'))
+    @if(in_array($r->estado, ['borrador', 'pendiente', 'enviado']) && $r->puedeDecidir($u))
         <details class="card">
             <summary class="cursor-pointer text-sm font-medium text-red-700">Rechazar</summary>
             <form method="POST" action="{{ route('registros.rechazar', $r) }}" class="mt-2 space-y-2">@csrf

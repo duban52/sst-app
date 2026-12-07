@@ -28,7 +28,7 @@
 
 <table class="mb-3 w-full text-xs">
     <tr>
-        <td><b>Diligenciado:</b> {{ $r->created_at->format('d/m/Y g:i a') }} por {{ $r->user->name }}</td>
+        <td><b>Diligenciado:</b> {{ ($r->diligenciado_at ?? $r->created_at)->format('d/m/Y g:i a') }} por {{ $r->user->name }}</td>
         <td><b>Estado:</b> {{ \App\Models\Registro::ESTADOS[$r->estado] }} @if($r->resultado) · <b>{{ $r->resultado === 'no_apto' ? 'NO APTO' : 'APTO' }}</b>@endif</td>
     </tr>
     @if($r->vehiculo)
