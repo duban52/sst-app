@@ -29,6 +29,12 @@ Cierre del análisis: autorización de tratamiento de datos en el primer ingreso
 y curso de 50 horas (con alerta), mantenimiento de vehículos, gestión del cambio, análisis de vulnerabilidad, plan de rescate en
 alturas, rendición de cuentas, encuesta sociodemográfica con consolidado en Excel y bitácora consultable y exportable.
 
+PESV (Res. 40595 de 2022): nivel calculado por misionalidad, flota y conductores; evaluación de los 24 pasos con justificación de
+lo que no aplica; los 13 indicadores mínimos por trimestre (km desde los preoperacionales); siniestros viales en el reporte de
+eventos (desplazamiento, nivel de pérdida, costos); matrices de riesgos viales, metas, plan del PESV, infracciones, pruebas a
+conductores y control mensual de la operación; formatos de planificación de desplazamientos e inspección de vías; reporte de
+autogestión (literales a-l) con diagnóstico en Excel y PDF. La constante K de la tasa de siniestros es 1.000.000 (`AppSupportPesv::K`).
+
 Stack: Laravel 13, PHP 8.3+, MySQL 8, Tailwind 4 + Alpine (Vite).
 
 ## Desarrollo (Laragon)

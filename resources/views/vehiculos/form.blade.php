@@ -19,6 +19,12 @@
         @include('partials.input', ['n' => 'modelo', 'l' => 'Modelo (año)', 'v' => $v->modelo, 't' => 'number'])
         @include('partials.input', ['n' => 'cilindraje', 'l' => 'Cilindraje (cc)', 'v' => $v->cilindraje, 't' => 'number'])
         @include('partials.input', ['n' => 'kilometraje', 'l' => 'Kilometraje actual', 'v' => $v->kilometraje, 't' => 'number'])
+        <div>
+            <label class="etiqueta" for="propiedad">Propiedad (para el PESV)</label>
+            <select id="propiedad" name="propiedad" class="campo">
+                @foreach(\App\Support\Pesv::PROPIEDAD as $k => $l)<option value="{{ $k }}" @selected(old('propiedad', $v->propiedad ?? 'propio') === $k)>{{ $l }}</option>@endforeach
+            </select>
+        </div>
         <div class="sm:col-span-2">
             <label class="etiqueta" for="conductor_id">Conductor asignado</label>
             <select id="conductor_id" name="conductor_id" class="campo">

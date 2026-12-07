@@ -553,4 +553,70 @@ class SstTest extends TestCase
         $this->actingAs($otro)->get(route('bitacora'))->assertOk()->assertDontSee('datos autorizados');
         $this->actingAs($admin)->get(route('bitacora.exportar', 'pdf'))->assertOk();
     }
+
+    public function test_pesv_nivel_pasos_indicadores_y_reporte_de_autogestion(): void
+    {
+        // Nivel según la tabla 1 de la Res. 40595: el más alto entre flota y conductores.
+        $this->assertNull(\App\Support\Pesv::nivel(2, 10, 1));
+        $this->assertSame('B', \App\Support\Pesv::nivel(2, 4, 3));
+        $this->assertSame('E', \App\Support\Pesv::nivel(2, 60, 10));
+        $this->assertSame('E', \App\Support\Pesv::nivel(1, 25, 5));
+        $this->assertSame('A', \App\Support\Pesv::nivel(2, 20, 120));
+
+        $this->travelTo(now()->setDate(2026, 5, 20)->setTime(9, 0));
+        [$empresa, $admin, $t, $moto] = $this->escenario('admin_sst');
+        [$gerente] = $this->persona($empresa, 'gerencia', '1');
+        [$operario] = $this->persona($empresa, 'operativo', '2');
+
+        // Dos preoperacionales: 500 km recorridos en el segundo trimestre.
+        $this->actingAs($admin)->post(route('registros.store', 'preop_moto'), $this->preopMoto($moto))->assertSessionHasNoErrors();
+        $this->travelTo(now()->addDay());
+        $this->actingAs($admin)->post(route('registros.store', 'preop_moto'), ['kilometraje' => 1600] + $this->preopMoto($moto))->assertSessionHasNoErrors();
+
+        // Siniestro vial: exige desplazamiento y nivel de pérdida.
+        $evento = ['tipo' => 'accidente', 'ocurrido_at' => now()->subHour()->format('Y-m-d\TH:i'), 'trabajador_id' => $t->id, 'lugar' => 'Vía', 'descripcion' => 'Caída en moto', 'vial' => '1'];
+        $this->actingAs($admin)->post(route('eventos.store'), $evento)->assertSessionHasErrors(['ambito', 'perdida']);
+        $this->actingAs($admin)->post(route('eventos.store'), $evento + ['ambito' => 'laboral', 'perdida' => 'leve', 'vehiculo_id' => $moto->id])->assertSessionHasNoErrors();
+        $this->assertSame($moto->id, \App\Models\Evento::sole()->vehiculo_id);
+
+        // Plan del PESV separado del plan del SG-SST, y la operación del mes.
+        $plan = ['anio' => 2026, 'ciclo' => 'H', 'estandar' => '10', 'formacion' => '1'];
+        $this->actingAs($admin)->post(route('matrices.store', 'plan_pesv'), $plan + ['actividad' => 'Manejo defensivo', 'mes' => 4, 'estado' => 'ejecutada', 'fecha_ejecucion' => '2026-04-10'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post(route('matrices.store', 'plan_pesv'), $plan + ['actividad' => 'Curso de primer respondiente', 'mes' => 5, 'estado' => 'programada'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->get(route('matrices.index', 'plan'))->assertDontSee('Manejo defensivo');
+        $this->actingAs($admin)->get(route('matrices.index', 'plan_pesv'))->assertSee('Manejo defensivo');
+        $op = ['anio' => 2026, 'mes' => 4, 'dias_conductor' => 20, 'excesos_jornada' => 1, 'dias_vehiculo' => 20];
+        $this->actingAs($admin)->post(route('matrices.store', 'operacion_vial'), $op)->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post(route('matrices.store', 'operacion_vial'), $op)->assertSessionHasErrors('mes');
+
+        $ind = collect(\App\Support\Pesv::indicadores(2026))->keyBy('nombre');
+        $this->assertSame(2000.0, $ind['Tasa de siniestros viales: Con heridos leves (hasta 30 días)']['trimestres'][2]);
+        $this->assertNull($ind['Tasa de siniestros viales: Con heridos leves (hasta 30 días)']['trimestres'][3]);
+        $this->assertSame(50.0, $ind['Cumplimiento del plan de formación en seguridad vial']['anio']);
+        $this->assertSame(5.0, $ind['Exceso de jornada laboral de conductores (%EJLC)']['trimestres'][2]);
+        $this->assertSame(10.0, $ind['Inspecciones diarias preoperacionales (IDP)']['trimestres'][2]);
+
+        // Evaluación de los pasos: lo que no aplica se justifica.
+        $this->actingAs($admin)->post(route('pesv.guardar'), ['anio' => 2026, 'pasos' => [3 => ['estado' => 'no_aplica']]])->assertSessionHasErrors('pasos.3.justificacion');
+        $pasos = collect(range(1, 24))->filter(fn ($n) => \App\Support\Pesv::aplica($n, null))->values()
+            ->mapWithKeys(fn ($n, $i) => [$n => ['estado' => $i < 9 ? 'cumple' : 'no_cumple']])->all();
+        $this->actingAs($admin)->post(route('pesv.guardar'), ['anio' => 2026, 'pasos' => $pasos])->assertSessionHasNoErrors();
+        $this->actingAs($gerente)->get(route('pesv.index'))->assertOk()->assertSee('50%')->assertSee('Designar al líder del PESV');
+        $this->actingAs($operario)->get(route('pesv.index'))->assertForbidden();
+        $this->actingAs($gerente)->post(route('pesv.guardar'), ['anio' => 2026, 'pasos' => $pasos])->assertForbidden();
+
+        // Reporte de autogestión y diagnóstico, en Excel y PDF.
+        $this->actingAs($gerente)->get(route('pesv.exportar', 'excel'))->assertOk();
+        $this->actingAs($gerente)->get(route('pesv.exportar', 'pdf'))->assertOk();
+
+        // Formatos del PESV y opciones nuevas en los existentes.
+        $this->actingAs($admin)->get(route('registros.create', 'acta_comite'))->assertSee('Comité de seguridad vial');
+        $this->actingAs($admin)->get(route('registros.create', 'simulacro'))->assertSee('Siniestro vial');
+        foreach (['desplazamiento', 'insp_vias'] as $clave) {
+            $this->actingAs($admin)->get(route('registros.create', $clave))->assertOk();
+        }
+        foreach (['riesgos_viales', 'metas_pesv', 'comparendos', 'pruebas_conductor'] as $tipo) {
+            $this->actingAs($admin)->get(route('matrices.create', $tipo))->assertOk();
+        }
+    }
 }

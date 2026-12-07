@@ -15,7 +15,8 @@ use App\Models\RequisitoLegal;
  */
 class Matrices
 {
-    public const TIPOS = ['peligros', 'legal', 'plan', 'acciones', 'brigada', 'comites', 'contratistas', 'vigilancia', 'psicosocial', 'auditorias', 'responsables', 'mantenimientos'];
+    public const TIPOS = ['peligros', 'legal', 'plan', 'acciones', 'brigada', 'comites', 'contratistas', 'vigilancia', 'psicosocial', 'auditorias', 'responsables', 'mantenimientos',
+        'plan_pesv', 'riesgos_viales', 'metas_pesv', 'pruebas_conductor', 'comparendos', 'operacion_vial'];
 
     private const SN = ['Si' => 'Sí', 'No' => 'No'];
 
@@ -23,7 +24,7 @@ class Matrices
     {
         abort_unless(in_array($tipo, self::TIPOS, true), 404);
 
-        return self::$tipo();
+        return self::{\Illuminate\Support\Str::camel($tipo)}();
     }
 
     private static function peligros(): array
@@ -126,7 +127,8 @@ class Matrices
             ],
             'tarjeta' => fn ($a) => [$a->actividad, $meses[$a->mes].' · '.(Estandares0312::CICLOS[$a->ciclo] ?? '').($a->responsable ? ' · '.$a->responsable->nombre : ''),
                 Actividad::ESTADOS[$a->estado], ['programada' => ($a->anio < now()->year || ($a->anio == now()->year && $a->mes < now()->month)) ? 'red' : 'gray', 'ejecutada' => 'green', 'cancelada' => 'gray'][$a->estado]],
-            'consulta' => fn ($q) => $q->with('responsable')->orderBy('mes')->orderBy('id')->get(),
+            'antes_guardar' => fn ($a) => $a->sistema = 'sst',
+            'consulta' => fn ($q) => $q->where('sistema', 'sst')->with('responsable')->orderBy('mes')->orderBy('id')->get(),
             'resumen' => function ($f) {
                 $anio = $f->first()?->anio ?? now()->year;
                 $vencidas = $f->where('estado', '!=', 'cancelada')->filter(fn ($a) => $anio < now()->year || $a->mes <= now()->month);
@@ -225,13 +227,14 @@ class Matrices
                 'nombre' => ['Razón social', 'text', null, true], 'nit' => ['NIT', 'text', null, true], 'actividad' => ['Actividad u objeto del contrato', 'text', null, true],
                 'contacto' => ['Contacto', 'text'], 'telefono' => ['Teléfono', 'text'], 'arl' => ['ARL', 'text'], 'trabajadores' => ['Trabajadores en la empresa', 'number'],
                 'contrato_fin' => ['Fin del contrato', 'date'], 'arl_vence' => ['Afiliación ARL vigente hasta', 'date'], 'poliza_vence' => ['Póliza vigente hasta', 'date'],
-                'sgsst_puntaje' => ['Puntaje de su autoevaluación 0312 (%)', 'number'], 'estado' => ['Estado', 'select', ['activo' => 'Activo', 'inactivo' => 'Inactivo'], true],
+                'sgsst_puntaje' => ['Puntaje de su autoevaluación 0312 (%)', 'number'],
+                'pesv' => ['Verificado en seguridad vial: vehículos, conductores y documentos (PESV paso 18)', 'bool'], 'estado' => ['Estado', 'select', ['activo' => 'Activo', 'inactivo' => 'Inactivo'], true],
                 'observaciones' => ['Observaciones', 'textarea'],
             ],
             'columnas' => [
                 'Contratista' => fn ($k) => $k->nombre, 'NIT' => fn ($k) => $k->nit, 'Actividad' => fn ($k) => $k->actividad, 'Contacto' => fn ($k) => $k->contacto,
                 'Teléfono' => fn ($k) => $k->telefono, 'ARL' => fn ($k) => $k->arl, 'Trabajadores' => fn ($k) => $k->trabajadores, 'Contrato hasta' => fn ($k) => $k->contrato_fin,
-                'ARL hasta' => fn ($k) => $k->arl_vence, 'Póliza hasta' => fn ($k) => $k->poliza_vence, 'SG-SST (%)' => fn ($k) => $k->sgsst_puntaje, 'Estado' => fn ($k) => ucfirst($k->estado),
+                'ARL hasta' => fn ($k) => $k->arl_vence, 'Póliza hasta' => fn ($k) => $k->poliza_vence, 'SG-SST (%)' => fn ($k) => $k->sgsst_puntaje, 'PESV verificado' => fn ($k) => $k->pesv ? 'Sí' : 'No', 'Estado' => fn ($k) => ucfirst($k->estado),
             ],
             'pdf' => ['Contratista', 'NIT', 'Actividad', 'ARL', 'Contrato hasta', 'ARL hasta', 'Póliza hasta', 'SG-SST (%)'],
             'tarjeta' => function ($k) {
@@ -320,29 +323,32 @@ class Matrices
 
     private static function auditorias(): array
     {
-        $detalle = fn ($a) => 'Auditoría del '.$a->fecha->format('d/m/Y');
+        $detalle = fn ($a) => 'Auditoría '.($a->sistema === 'pesv' ? 'del PESV ' : '').'del '.$a->fecha->format('d/m/Y');
+        $origen = fn ($a) => $a->sistema === 'pesv' ? 'auditoria_pesv' : 'auditoria';
 
         return [
             'modelo' => \App\Models\Auditoria::class, 'titulo' => 'Auditoría interna del SG-SST', 'singular' => 'auditoría', 'codigo' => 'FT-SST-AUD', 'por_anio' => true,
             'ayuda' => 'Una vez al año como mínimo, planificada con el COPASST o el vigía y hecha por alguien competente e independiente de lo auditado (Decreto 1072, 2.2.4.6.29 y 2.2.4.6.30). Cada hallazgo se registra como acción desde la auditoría.',
             'campos' => [
-                'anio' => ['Año', 'number', null, true], 'fecha' => ['Fecha', 'date', null, true], 'auditor' => ['Auditor', 'text', null, true],
+                'anio' => ['Año', 'number', null, true], 'sistema' => ['Sistema auditado', 'select', ['sst' => 'SG-SST', 'pesv' => 'PESV (seguridad vial)']],
+                'fecha' => ['Fecha', 'date', null, true], 'auditor' => ['Auditor (en el PESV, distinto al líder)', 'text', null, true],
                 'competencia' => ['Formación o licencia del auditor', 'text'], 'copasst' => ['Se planificó con el COPASST o vigía', 'bool'],
                 'alcance' => ['Alcance y criterios auditados', 'textarea', null, true], 'hallazgos' => ['Hallazgos (no conformidades y observaciones)', 'textarea'],
                 'conclusiones' => ['Conclusiones', 'textarea'], 'informe_path' => ['Informe de auditoría (PDF)', 'archivo'],
             ],
             'columnas' => [
-                'Fecha' => fn ($a) => $a->fecha, 'Auditor' => fn ($a) => $a->auditor, 'Competencia' => fn ($a) => $a->competencia,
+                'Sistema' => fn ($a) => $a->sistema === 'pesv' ? 'PESV' : 'SG-SST', 'Fecha' => fn ($a) => $a->fecha, 'Auditor' => fn ($a) => $a->auditor, 'Competencia' => fn ($a) => $a->competencia,
                 'Con COPASST' => fn ($a) => $a->copasst ? 'Sí' : 'No', 'Alcance' => fn ($a) => $a->alcance, 'Hallazgos' => fn ($a) => $a->hallazgos,
                 'Conclusiones' => fn ($a) => $a->conclusiones,
-                'Acciones abiertas' => fn ($a) => Accion::where('origen', 'auditoria')->where('origen_detalle', $detalle($a))->where('estado', 'abierta')->count(),
+                'Acciones abiertas' => fn ($a) => Accion::where('origen', $origen($a))->where('origen_detalle', $detalle($a))->where('estado', 'abierta')->count(),
             ],
             'tarjeta' => fn ($a) => [$detalle($a), "{$a->auditor} · ".($a->copasst ? 'planificada con el COPASST' : 'sin participación del COPASST'),
                 $a->informe_path ? 'Con informe' : 'Sin informe', $a->informe_path && $a->copasst ? 'green' : 'amber'],
-            'enlace' => fn ($a) => ['+ Registrar un hallazgo como acción', route('matrices.create', ['acciones', 'origen' => 'auditoria', 'origen_detalle' => $detalle($a)])],
+            'antes_guardar' => fn ($a) => $a->sistema ??= 'sst',
+            'enlace' => fn ($a) => ['+ Registrar un hallazgo como acción', route('matrices.create', ['acciones', 'origen' => $origen($a), 'origen_detalle' => $detalle($a)])],
             'consulta' => fn ($q) => $q->orderByDesc('fecha')->get(),
             'resumen' => fn ($x) => [['Auditorías', $x->count(), $x->isEmpty() ? 'obligatoria una al año' : ''],
-                ['Acciones abiertas de auditoría', Accion::where('origen', 'auditoria')->where('estado', 'abierta')->count(), '']],
+                ['Acciones abiertas de auditoría', Accion::whereIn('origen', ['auditoria', 'auditoria_pesv'])->where('estado', 'abierta')->count(), '']],
         ];
     }
 
@@ -402,6 +408,155 @@ class Matrices
             'consulta' => fn ($q) => $q->orderByDesc('fecha')->get(),
             'resumen' => fn ($x) => [['Mantenimientos', $x->count(), ''], ['Correctivos', $x->where('tipo', 'correctivo')->count(), ''],
                 ['Costo', '$'.number_format($x->sum('costo'), 0, ',', '.'), '']],
+        ];
+    }
+
+    private static function planPesv(): array
+    {
+        $def = self::plan();
+        $pasos = collect(Pesv::PASOS)->map(fn ($p, $n) => "Paso $n. {$p[0]}")->all();
+        $def['campos']['estandar'] = ['Paso del PESV que cubre', 'select', $pasos];
+        $def['campos'] = array_slice($def['campos'], 0, 4, true) + ['formacion' => ['Es capacitación en seguridad vial (cuenta para el indicador de formación)', 'bool']] + array_slice($def['campos'], 4, null, true);
+        $def['columnas'] = collect($def['columnas'])->mapWithKeys(fn ($c, $k) => $k === 'Estándar' ? ['Paso' => fn ($a) => $pasos[$a->estandar] ?? $a->estandar] : [$k => $c])->all();
+        $def['columnas']['Formación'] = fn ($a) => $a->formacion ? 'Sí' : 'No';
+
+        return ['titulo' => 'Plan anual de trabajo del PESV', 'codigo' => 'FT-PESV-PAT',
+            'ayuda' => 'PESV paso 9 (Res. 40595 de 2022). Lo que se marque como capacitación alimenta el indicador 11; cumplimiento = ejecutadas / programadas por trimestre.',
+            'antes_guardar' => fn ($a) => $a->sistema = 'pesv',
+            'consulta' => fn ($q) => $q->where('sistema', 'pesv')->with('responsable')->orderBy('mes')->orderBy('id')->get(),
+        ] + $def;
+    }
+
+    private static function riesgosViales(): array
+    {
+        $actores = ['conductor' => 'Conductor', 'motociclista' => 'Motociclista', 'ciclista' => 'Ciclista', 'peaton' => 'Peatón', 'pasajero' => 'Pasajero'];
+        $desp = ['laboral' => 'Desplazamiento laboral', 'in_itinere' => 'In itinere', 'vias_propias' => 'Vías de la empresa', 'entorno' => 'Entorno de la sede'];
+        $esc = [1 => '1 - Bajo', 2 => '2 - Medio', 3 => '3 - Alto'];
+        $prog = ['velocidad' => 'Gestión de la velocidad', 'fatiga' => 'Fatiga', 'distraccion' => 'Distracciones', 'alcohol' => 'Alcohol y sustancias',
+            'vulnerables' => 'Actores vulnerables', 'otro' => 'Otro'];
+
+        return [
+            'modelo' => \App\Models\RiesgoVial::class, 'titulo' => 'Matriz de riesgos viales', 'singular' => 'riesgo', 'codigo' => 'FT-PESV-RV', 'por_anio' => true,
+            'ayuda' => 'PESV paso 6. Nivel = exposición × probabilidad: 6 a 9 crítico, 3 a 4 moderado, 1 a 2 bajo. Los críticos se atienden con un programa (paso 8). Se actualiza cada año: el indicador 3 compara este año con el anterior.',
+            'campos' => [
+                'anio' => ['Año', 'number', null, true], 'actor' => ['Actor vial', 'select', $actores, true], 'desplazamiento' => ['Tipo de desplazamiento', 'select', $desp, true],
+                'riesgo' => ['Riesgo', 'text', null, true], 'exposicion' => ['Exposición', 'select', $esc, true], 'probabilidad' => ['Probabilidad', 'select', $esc, true],
+                'controles' => ['Controles', 'textarea'], 'programa' => ['Programa que lo gestiona (paso 8)', 'select', $prog],
+            ],
+            'columnas' => [
+                'Riesgo' => fn ($r) => $r->riesgo, 'Actor' => fn ($r) => $actores[$r->actor], 'Desplazamiento' => fn ($r) => $desp[$r->desplazamiento],
+                'Exposición' => fn ($r) => $r->exposicion, 'Probabilidad' => fn ($r) => $r->probabilidad, 'Nivel' => fn ($r) => $r->nr(), 'Valoración' => fn ($r) => $r->nivel(),
+                'Controles' => fn ($r) => $r->controles, 'Programa' => fn ($r) => $prog[$r->programa] ?? '',
+            ],
+            'tarjeta' => fn ($r) => [$r->riesgo, $actores[$r->actor].' · '.$desp[$r->desplazamiento].($r->programa ? ' · '.$prog[$r->programa] : ''),
+                $r->nivel().' ('.$r->nr().')', ['Crítico' => 'red', 'Moderado' => 'amber', 'Bajo' => 'green'][$r->nivel()]],
+            'consulta' => fn ($q) => $q->get()->sortByDesc(fn ($r) => $r->nr())->values(),
+            'resumen' => fn ($x) => collect(['Crítico', 'Moderado', 'Bajo'])->map(fn ($n) => [$n, $x->filter(fn ($r) => $r->nivel() === $n)->count(), 'riesgos'])->all(),
+        ];
+    }
+
+    private static function metasPesv(): array
+    {
+        $t = [1 => 'Primer trimestre', 2 => 'Segundo trimestre', 3 => 'Tercer trimestre', 4 => 'Cuarto trimestre'];
+
+        return [
+            'modelo' => \App\Models\MetaPesv::class, 'titulo' => 'Objetivos y metas del PESV', 'singular' => 'meta', 'codigo' => 'FT-PESV-OBJ', 'por_anio' => true,
+            'ayuda' => 'PESV paso 7. Cada meta se fija para un trimestre y se marca si se alcanzó: con eso se calcula el indicador 4.',
+            'campos' => [
+                'anio' => ['Año', 'number', null, true], 'trimestre' => ['Trimestre', 'select', $t, true], 'objetivo' => ['Objetivo', 'text', null, true],
+                'meta' => ['Meta medible', 'text', null, true], 'resultado' => ['Resultado obtenido', 'text'], 'alcanzada' => ['Se alcanzó la meta', 'bool'],
+            ],
+            'columnas' => [
+                'Trimestre' => fn ($m) => $t[$m->trimestre], 'Objetivo' => fn ($m) => $m->objetivo, 'Meta' => fn ($m) => $m->meta,
+                'Resultado' => fn ($m) => $m->resultado, 'Alcanzada' => fn ($m) => $m->alcanzada ? 'Sí' : 'No',
+            ],
+            'tarjeta' => fn ($m) => [$m->meta, $t[$m->trimestre].' · '.$m->objetivo, $m->alcanzada ? 'Alcanzada' : ($m->resultado ? 'No alcanzada' : 'En curso'),
+                $m->alcanzada ? 'green' : ($m->resultado ? 'red' : 'gray')],
+            'consulta' => fn ($q) => $q->orderBy('trimestre')->get(),
+            'resumen' => fn ($x) => [['Metas', $x->count(), ''], ['Alcanzadas', $x->where('alcanzada', true)->count(), '']],
+        ];
+    }
+
+    private static function pruebasConductor(): array
+    {
+        $tipos = ['alcoholimetria' => 'Alcoholimetría aleatoria', 'sustancias' => 'Prueba de sustancias psicoactivas', 'laboratorio' => 'Examen de sangre y orina (anual)',
+            'teorica' => 'Prueba teórica de conducción', 'practica' => 'Prueba práctica de conducción'];
+        $res = ['negativo' => 'Negativo / aprobada', 'positivo' => 'Positivo / no aprobada'];
+
+        return [
+            'modelo' => \App\Models\PruebaConductor::class, 'titulo' => 'Pruebas a conductores', 'singular' => 'prueba', 'codigo' => 'FT-PESV-PRU', 'por_anio' => true,
+            'ayuda' => 'PESV pasos 8 y 10: pruebas aleatorias de alcohol y sustancias, examen anual de laboratorio y pruebas de competencia. Un positivo impide conducir y abre el protocolo de la empresa.',
+            'campos' => [
+                'anio' => ['Año', 'number', null, true], 'trabajador_id' => ['Conductor', 'trabajador', null, true], 'fecha' => ['Fecha', 'date', null, true],
+                'tipo' => ['Prueba', 'select', $tipos, true], 'resultado' => ['Resultado', 'select', $res, true],
+                'observaciones' => ['Observaciones', 'textarea'], 'soporte_path' => ['Soporte (PDF o foto)', 'archivo'],
+            ],
+            'columnas' => [
+                'Conductor' => fn ($p) => $p->trabajador->nombre, 'Cédula' => fn ($p) => $p->trabajador->cedula, 'Fecha' => fn ($p) => $p->fecha,
+                'Prueba' => fn ($p) => $tipos[$p->tipo], 'Resultado' => fn ($p) => $res[$p->resultado], 'Observaciones' => fn ($p) => $p->observaciones,
+            ],
+            'tarjeta' => fn ($p) => [$p->trabajador->nombre, $tipos[$p->tipo].' · '.$p->fecha->format('d/m/Y'), $res[$p->resultado], $p->resultado === 'positivo' ? 'red' : 'green'],
+            'consulta' => fn ($q) => $q->with('trabajador')->orderByDesc('fecha')->get(),
+            'resumen' => fn ($x) => [['Pruebas', $x->count(), ''], ['Positivas', $x->where('resultado', 'positivo')->count(), ''],
+                ['Conductores probados', $x->pluck('trabajador_id')->unique()->count(), 'de '.Pesv::conductores()->count()]],
+        ];
+    }
+
+    private static function comparendos(): array
+    {
+        $vehiculos = \App\Models\Vehiculo::orderBy('placa')->pluck('placa', 'id')->all();
+        $estados = ['pendiente' => 'Pendiente de pago', 'pagado' => 'Pagado', 'curso' => 'Con curso de descuento', 'impugnado' => 'Impugnado'];
+
+        return [
+            'modelo' => \App\Models\Comparendo::class, 'titulo' => 'Infracciones de tránsito (comparendos)', 'singular' => 'comparendo', 'codigo' => 'FT-PESV-INF', 'por_anio' => true,
+            'ayuda' => 'PESV pasos 5, 11 y 20: cantidad, tipo y estado de pago de las infracciones de cada conductor. Se consultan en el SIMIT; el reporte anual pide el número por código.',
+            'campos' => [
+                'anio' => ['Año', 'number', null, true], 'trabajador_id' => ['Conductor', 'trabajador', null, true], 'vehiculo_id' => ['Vehículo', 'select', $vehiculos],
+                'fecha' => ['Fecha de la infracción', 'date', null, true], 'codigo' => ['Código de la infracción (p. ej. C29)', 'text', null, true],
+                'descripcion' => ['Descripción', 'text'], 'valor' => ['Valor', 'number'], 'estado' => ['Estado', 'select', $estados, true],
+                'soporte_path' => ['Soporte (PDF o foto)', 'archivo'],
+            ],
+            'antes_guardar' => fn ($c) => $c->codigo = strtoupper(trim($c->codigo)),
+            'columnas' => [
+                'Conductor' => fn ($c) => $c->trabajador->nombre, 'Cédula' => fn ($c) => $c->trabajador->cedula, 'Vehículo' => fn ($c) => $vehiculos[$c->vehiculo_id] ?? '',
+                'Fecha' => fn ($c) => $c->fecha, 'Código' => fn ($c) => $c->codigo, 'Descripción' => fn ($c) => $c->descripcion, 'Valor' => fn ($c) => $c->valor,
+                'Estado' => fn ($c) => $estados[$c->estado],
+            ],
+            'tarjeta' => fn ($c) => [$c->trabajador->nombre.' · '.$c->codigo, $c->fecha->format('d/m/Y').($c->vehiculo_id ? ' · '.($vehiculos[$c->vehiculo_id] ?? '') : '').($c->descripcion ? ' · '.$c->descripcion : ''),
+                $estados[$c->estado], $c->estado === 'pendiente' ? 'red' : ($c->estado === 'pagado' ? 'green' : 'amber')],
+            'consulta' => fn ($q) => $q->with('trabajador')->orderByDesc('fecha')->get(),
+            'resumen' => fn ($x) => [['Infracciones', $x->count(), $x->groupBy('codigo')->map->count()->sortDesc()->map(fn ($n, $k) => "$k: $n")->take(3)->implode(' · ')],
+                ['Pendientes de pago', $x->where('estado', 'pendiente')->count(), '']],
+        ];
+    }
+
+    private static function operacionVial(): array
+    {
+        $meses = array_combine(range(1, 12), ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']);
+
+        return [
+            'modelo' => \App\Models\OperacionVial::class, 'titulo' => 'Control mensual de la operación vial', 'singular' => 'mes', 'codigo' => 'FT-PESV-OPE', 'por_anio' => true,
+            'antes_guardar' => fn ($o) => \App\Models\OperacionVial::where(['anio' => $o->anio, 'mes' => $o->mes])->where('id', '!=', $o->id ?? 0)->exists()
+                ? throw \Illuminate\Validation\ValidationException::withMessages(['mes' => 'Ese mes ya está registrado; edítalo en la lista.']) : null,
+            'ayuda' => 'PESV paso 20: datos del mes que no salen solos de la app (jornadas, desplazamientos y velocidad, de las planillas o del GPS). Los km y las inspecciones salen de los preoperacionales.',
+            'campos' => [
+                'anio' => ['Año', 'number', null, true], 'mes' => ['Mes', 'select', $meses, true],
+                'dias_conductor' => ['Días trabajados por todos los conductores', 'number', null, true], 'excesos_jornada' => ['Días con exceso de la jornada máxima', 'number', null, true],
+                'dias_vehiculo' => ['Vehículo-días en operación (para el indicador de preoperacionales)', 'number', null, true],
+                'desplazamientos' => ['Desplazamientos laborales del mes', 'number'], 'excesos_velocidad' => ['Desplazamientos con exceso del límite de velocidad', 'number'],
+                'vehiculos_laborales' => ['Vehículos usados en desplazamientos laborales', 'number'], 'vehiculos_velocidad' => ['De ellos, incluidos en el programa de velocidad', 'number'],
+                'observaciones' => ['Observaciones', 'textarea'],
+            ],
+            'columnas' => [
+                'Mes' => fn ($o) => $meses[$o->mes], 'Días conductor' => fn ($o) => $o->dias_conductor, 'Excesos de jornada' => fn ($o) => $o->excesos_jornada,
+                'Vehículo-días' => fn ($o) => $o->dias_vehiculo, 'Desplazamientos' => fn ($o) => $o->desplazamientos, 'Excesos de velocidad' => fn ($o) => $o->excesos_velocidad,
+                'Vehículos laborales' => fn ($o) => $o->vehiculos_laborales, 'En programa de velocidad' => fn ($o) => $o->vehiculos_velocidad, 'Observaciones' => fn ($o) => $o->observaciones,
+            ],
+            'tarjeta' => fn ($o) => [$meses[$o->mes], "{$o->dias_conductor} días-conductor · {$o->excesos_jornada} excesos de jornada · {$o->dias_vehiculo} vehículo-días",
+                $o->excesos_velocidad ? "{$o->excesos_velocidad} excesos de velocidad" : 'Sin excesos de velocidad', $o->excesos_jornada || $o->excesos_velocidad ? 'amber' : 'green'],
+            'consulta' => fn ($q) => $q->orderBy('mes')->get(),
+            'resumen' => fn ($x) => [['Meses registrados', $x->count(), 'de 12'], ['Excesos de jornada', $x->sum('excesos_jornada'), ''],
+                ['Excesos de velocidad', $x->sum('excesos_velocidad'), '']],
         ];
     }
 

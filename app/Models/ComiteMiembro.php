@@ -9,9 +9,9 @@ class ComiteMiembro extends Model
 {
     use PerteneceAEmpresa, SoftDeletes;
 
-    public const COMITES = ['copasst' => 'COPASST', 'vigia' => 'Vigía de SST', 'convivencia' => 'Comité de convivencia laboral'];
+    public const COMITES = ['copasst' => 'COPASST', 'vigia' => 'Vigía de SST', 'convivencia' => 'Comité de convivencia laboral', 'seguridad_vial' => 'Comité de seguridad vial (PESV)'];
 
-    public const ROLES = ['presidente' => 'Presidente', 'secretario' => 'Secretario', 'miembro' => 'Miembro', 'vigia' => 'Vigía'];
+    public const ROLES = ['presidente' => 'Presidente', 'secretario' => 'Secretario', 'miembro' => 'Miembro', 'vigia' => 'Vigía', 'lider' => 'Líder del PESV'];
 
     protected $guarded = ['id', 'empresa_id'];
 

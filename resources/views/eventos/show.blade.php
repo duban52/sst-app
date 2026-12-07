@@ -16,6 +16,8 @@
         <p>{{ $e->descripcion }}</p>
         @if($e->lesion || $e->parte_cuerpo)<p class="text-gray-600">Lesión: {{ collect([$e->lesion, $e->parte_cuerpo])->filter()->implode(" · ") }}</p>@endif
         @if($e->testigos)<p class="text-gray-600">Testigos: {{ $e->testigos }}</p>@endif
+        @if($e->vial)<p class="text-gray-600"><span class="chip bg-amber-100 text-amber-800">Siniestro vial</span> {{ collect([$e->vehiculo?->placa, \App\Support\Pesv::AMBITOS[$e->ambito] ?? null, \App\Support\Pesv::PERDIDAS[$e->perdida] ?? null])->filter()->implode(' · ') }}
+            @if($e->costo_directo || $e->costo_indirecto) · costos ${{ number_format($e->costo_directo + $e->costo_indirecto, 0, ',', '.') }}@endif</p>@endif
         <p class="text-xs text-gray-500">Reportó {{ $e->reportante->name }} el {{ $e->created_at->format('d/m/Y g:i a') }}</p>
     </section>
 
@@ -82,6 +84,17 @@
                             @include('partials.input', ['n' => 'dias_incapacidad', 'l' => 'Días de incapacidad', 'v' => $e->dias_incapacidad, 't' => 'number'])
                             @include('partials.input', ['n' => 'dias_cargados', 'l' => 'Días cargados (muerte o invalidez)', 'v' => $e->dias_cargados, 't' => 'number'])
                         </div>
+                        @if($e->vial)
+                            <div>
+                                <label class="etiqueta" for="perdida">Nivel de pérdida del siniestro vial</label>
+                                <select id="perdida" name="perdida" class="campo" required>
+                                    @foreach(\App\Support\Pesv::PERDIDAS as $k => $l)<option value="{{ $k }}" @selected(old('perdida', $e->perdida) == $k)>{{ $l }}</option>@endforeach</select>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                @include('partials.input', ['n' => 'costo_directo', 'l' => 'Costos directos ($)', 'v' => $e->costo_directo, 't' => 'number'])
+                                @include('partials.input', ['n' => 'costo_indirecto', 'l' => 'Costos indirectos ($)', 'v' => $e->costo_indirecto, 't' => 'number'])
+                            </div>
+                        @endif
                         <button class="btn btn-primario">Guardar investigación</button>
                     </form>
                 </details>

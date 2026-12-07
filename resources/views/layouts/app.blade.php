@@ -41,6 +41,7 @@
                 @if($u->esRol('admin_sst', 'gerencia', 'auditor'))
                     <a class="block rounded-lg px-3 py-2 font-semibold hover:bg-gray-100" href="{{ route('sistema') }}">Sistema de gestión</a>
                     <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('indicadores.index') }}">Indicadores</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('pesv.index') }}">Seguridad vial (PESV)</a>
                 @endif
                 <a class="block rounded-lg px-3 py-2 font-semibold text-red-700 hover:bg-red-50" href="{{ route('eventos.create') }}">Reportar incidente o condición insegura</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('eventos.index') }}">Incidentes y accidentes</a>

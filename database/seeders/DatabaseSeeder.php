@@ -121,6 +121,41 @@ class DatabaseSeeder extends Seeder
         $crear(\App\Models\Mantenimiento::class, ['anio' => now()->year, 'vehiculo_id' => Vehiculo::where('placa', 'JKL567')->value('id'), 'fecha' => now()->subMonth(), 'tipo' => 'preventivo',
             'kilometraje' => 14500, 'taller' => 'Taller ficticio', 'descripcion' => 'Cambio de aceite y filtros, revisión de frenos.', 'costo' => 280000,
             'proximo_km' => 19500, 'proxima_fecha' => now()->addMonths(5)]);
+        // PESV (Res. 40595 de 2022): comité y líder, riesgos, metas, plan, un choque simple, preoperacionales con odómetro y la operación del mes.
+        $empresa->update(['representante_legal' => 'Ana Ruiz Gerente']);
+        foreach ([[1, 'lider'], [0, 'miembro'], [2, 'presidente']] as [$i, $rol]) {
+            $crear(\App\Models\ComiteMiembro::class, ['comite' => 'seguridad_vial', 'trabajador_id' => $t[$i]->id, 'rol' => $rol, 'representa' => 'empleador', 'principal' => true,
+                'desde' => now()->subYear(), 'hasta' => now()->addYear()]);
+        }
+        foreach ([['motociclista', 'laboral', 'Exceso de velocidad en desplazamientos a instalaciones', 3, 2, 'velocidad'],
+            ['motociclista', 'laboral', 'Fatiga por jornadas largas en ruta', 2, 2, 'fatiga'], ['peaton', 'entorno', 'Cruce de la avenida frente a la sede', 2, 1, 'vulnerables']]
+            as [$actor, $desp, $riesgo, $e, $p, $prog]) {
+            $crear(\App\Models\RiesgoVial::class, ['anio' => now()->year, 'actor' => $actor, 'desplazamiento' => $desp, 'riesgo' => $riesgo, 'exposicion' => $e, 'probabilidad' => $p,
+                'programa' => $prog, 'controles' => 'Capacitación y seguimiento (ficticio).']);
+        }
+        $crear(\App\Models\MetaPesv::class, ['anio' => now()->year, 'trimestre' => 1, 'objetivo' => 'Reducir siniestros', 'meta' => 'Cero siniestros con lesionados en el trimestre', 'resultado' => 'Cero', 'alcanzada' => true]);
+        $crear(\App\Models\MetaPesv::class, ['anio' => now()->year, 'trimestre' => now()->quarter, 'objetivo' => 'Formar a los conductores', 'meta' => '100% de conductores con curso de manejo defensivo']);
+        foreach ([['Curso de manejo defensivo para motociclistas', 'H', 3, true], ['Simulacro de siniestro vial', 'H', 9, false], ['Revisión del PESV por el comité', 'V', 6, false]] as [$act, $ciclo, $mes, $form]) {
+            $crear(\App\Models\Actividad::class, ['sistema' => 'pesv', 'formacion' => $form, 'actividad' => $act, 'ciclo' => $ciclo, 'mes' => $mes, 'anio' => now()->year, 'estandar' => $form ? '10' : '9',
+                'estado' => $mes < now()->month ? 'ejecutada' : 'programada', 'fecha_ejecucion' => $mes < now()->month ? now()->setMonth($mes)->toDateString() : null]);
+        }
+        $moto = Vehiculo::where('placa', 'ABC12F')->first();
+        $crear(\App\Models\Evento::class, ['tipo' => 'incidente', 'ocurrido_at' => $hace->copy()->addDays(3)->setTime(15, 0), 'trabajador_id' => $t[3]->id, 'lugar' => 'Glorieta de la calle 30 (ficticia)',
+            'descripcion' => 'Un carro frenó de golpe y la moto lo tocó por detrás. Sin lesionados.', 'reportado_por' => $admin->id, 'estado' => 'reportado',
+            'vial' => true, 'vehiculo_id' => $moto->id, 'ambito' => 'laboral', 'perdida' => 'simple', 'costo_directo' => 450000, 'costo_indirecto' => 120000]);
+        $crear(\App\Models\Comparendo::class, ['anio' => now()->year, 'trabajador_id' => $t[5]->id, 'vehiculo_id' => Vehiculo::where('placa', 'JKL567')->value('id'), 'fecha' => now()->subMonths(2),
+            'codigo' => 'C29', 'descripcion' => 'Exceso de velocidad', 'valor' => 604000, 'estado' => 'pendiente']);
+        $crear(\App\Models\PruebaConductor::class, ['anio' => now()->year, 'trabajador_id' => $t[3]->id, 'fecha' => now()->subMonth(), 'tipo' => 'alcoholimetria', 'resultado' => 'negativo']);
+        $preop = \App\Models\Plantilla::withoutGlobalScopes()->where(['empresa_id' => $empresa->id, 'clave' => 'preop_moto'])->first();
+        $juan = User::where('email', 'tecnico@sst.test')->first();
+        foreach ([[2, 15000], [1, 15800], [0, 16400]] as [$meses, $km]) {
+            (new \App\Models\Registro(['plantilla_id' => $preop->id, 'clave' => 'preop_moto', 'plantilla_version' => $preop->version, 'definicion' => $preop->definicion,
+                'user_id' => $juan->id, 'vehiculo_id' => $moto->id, 'respuestas' => ['kilometraje' => $km], 'estado' => 'enviado', 'resultado' => 'apto']))
+                ->forceFill(['empresa_id' => $empresa->id, 'created_at' => now()->subMonthsNoOverflow($meses)->startOfMonth()->addDays(2)])->save();
+        }
+        $moto->update(['kilometraje' => 16400]);
+        $crear(\App\Models\OperacionVial::class, ['anio' => $hace->year, 'mes' => $hace->month, 'dias_conductor' => 72, 'excesos_jornada' => 2, 'dias_vehiculo' => 70,
+            'desplazamientos' => 180, 'excesos_velocidad' => 4, 'vehiculos_laborales' => 4, 'vehiculos_velocidad' => 3]);
         session()->forget('empresa_id');
     }
 }

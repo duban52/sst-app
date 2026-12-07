@@ -22,11 +22,16 @@ class Evento extends Model
 
     protected $guarded = ['id', 'empresa_id'];
 
-    protected $casts = ['ocurrido_at' => 'datetime', 'furat_at' => 'datetime', 'investigado_at' => 'datetime', 'cerrado_at' => 'datetime', 'equipo' => 'array'];
+    protected $casts = ['ocurrido_at' => 'datetime', 'furat_at' => 'datetime', 'investigado_at' => 'datetime', 'cerrado_at' => 'datetime', 'equipo' => 'array', 'vial' => 'boolean'];
 
     public function trabajador()
     {
         return $this->belongsTo(Trabajador::class)->withTrashed();
+    }
+
+    public function vehiculo()
+    {
+        return $this->belongsTo(Vehiculo::class)->withTrashed();
     }
 
     public function reportante()

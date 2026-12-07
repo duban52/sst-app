@@ -16,6 +16,7 @@ use App\Http\Controllers\ExamenController;
 use App\Http\Controllers\QuejaController;
 use App\Http\Controllers\ExportarController;
 use App\Http\Controllers\PerfilController;
+use App\Http\Controllers\PesvController;
 use App\Http\Controllers\PlantillaController;
 use App\Http\Controllers\RegistroController;
 use App\Http\Controllers\TrabajadorController;
@@ -76,6 +77,8 @@ Route::middleware('auth')->group(function () {
             Route::get('bitacora/exportar/{formato}', [BitacoraController::class, 'exportar'])->name('bitacora.exportar');
             Route::get('indicadores', [IndicadorController::class, 'index'])->name('indicadores.index');
             Route::get('indicadores/exportar/{formato}', [IndicadorController::class, 'exportar'])->name('indicadores.exportar');
+            Route::get('pesv', [PesvController::class, 'index'])->name('pesv.index');
+            Route::get('pesv/exportar/{formato}', [PesvController::class, 'exportar'])->name('pesv.exportar');
             Route::get('revision-direccion', [RevisionController::class, 'index'])->name('revision.index');
             Route::get('revision-direccion/exportar/{formato}', [RevisionController::class, 'exportar'])->name('revision.exportar');
             Route::get('estandares', [AutoevaluacionController::class, 'index'])->name('estandares.index');
@@ -90,6 +93,8 @@ Route::middleware('auth')->group(function () {
         });
         Route::middleware('rol:admin_sst')->group(function () {
             Route::post('estandares', [AutoevaluacionController::class, 'store'])->name('estandares.store');
+            Route::post('pesv/pasos', [PesvController::class, 'guardar'])->name('pesv.guardar');
+            Route::put('pesv/configurar', [PesvController::class, 'configurar'])->name('pesv.configurar');
             Route::post('indicadores/recalcular', [IndicadorController::class, 'recalcular'])->name('indicadores.recalcular');
             Route::put('estandares/{autoevaluacion}', [AutoevaluacionController::class, 'update'])->name('estandares.update');
             Route::post('estandares/{autoevaluacion}/cerrar', [AutoevaluacionController::class, 'cerrar'])->name('estandares.cerrar');

@@ -22,7 +22,7 @@ class SistemaController extends Controller
     public static function tarjetas(): array
     {
         $eval = Autoevaluacion::orderByDesc('anio')->orderByDesc('id')->first();
-        $plan = Actividad::where('anio', now()->year)->where('estado', '!=', 'cancelada')->where('mes', '<=', now()->month)->get();
+        $plan = Actividad::where('sistema', 'sst')->where('anio', now()->year)->where('estado', '!=', 'cancelada')->where('mes', '<=', now()->month)->get();
         $caps = Registro::where('clave', 'capacitacion')->whereYear('created_at', now()->year)->with('firmas')->get();
         $programados = $caps->sum(fn ($r) => (int) $r->valor('programados'));
         $asistieron = $caps->sum(fn ($r) => $r->firmas->where('rol', 'Asistente')->whereNotNull('firmado_at')->count());
@@ -32,6 +32,7 @@ class SistemaController extends Controller
 
         $tarjetas = [
             ['Indicadores de la Res. 0312', route('indicadores.index'), 'Mes a mes', 'Frecuencia, severidad, mortalidad, enfermedad laboral y ausentismo'],
+            ['Plan estratégico de seguridad vial (PESV)', route('pesv.index'), 'Res. 40595', '24 pasos, 13 indicadores y reporte de autogestión'],
             ['Estándares mínimos 0312', route('estandares.index'), $eval ? number_format($eval->puntaje, 1, ',', '.').'%' : 'Sin evaluar',
                 $eval ? "{$eval->anio} · {$eval->valoracion()[0]}".($eval->estado === 'en_curso' ? ' (en curso)' : '') : 'Empieza la autoevaluación del año'],
             ['Plan anual de trabajo', route('matrices.index', 'plan'), $plan->count() ? round(100 * $plan->where('estado', 'ejecutada')->count() / $plan->count()).'%' : '—',
@@ -69,7 +70,7 @@ class SistemaController extends Controller
                 $casos->filter(fn ($c) => $c->proximo_control?->isPast())->count().' controles vencidos'];
         }
 
-        $auditoria = \App\Models\Auditoria::latest('fecha')->first();
+        $auditoria = \App\Models\Auditoria::where('sistema', 'sst')->latest('fecha')->first();
         $tarjetas[] = ['Auditoría interna', route('matrices.index', ['auditorias', 'anio' => now()->year]), $auditoria ? $auditoria->fecha->format('d/m/Y') : 'Sin auditar',
             $auditoria?->anio == now()->year ? 'Auditoría del año hecha' : 'Falta la auditoría de '.now()->year];
         $revision = Registro::where('clave', 'revision_direccion')->latest()->first();

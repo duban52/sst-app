@@ -130,7 +130,7 @@ class MatrizController extends Controller
                 'text' => ['string', 'max:255'],
                 'textarea' => ['string', 'max:5000'],
                 'select' => [Rule::in(array_map('strval', array_keys($c[2])))],
-                'number' => ['numeric', 'min:0', $n === 'anio' ? 'between:2000,2100' : 'max:100000'],
+                'number' => ['numeric', 'min:0', $n === 'anio' ? 'between:2000,2100' : 'max:999999999'],
                 'date' => ['date'],
                 'bool' => ['boolean'],
                 'trabajador' => [Rule::exists('trabajadores', 'id')->where('empresa_id', Tenant::id())],

@@ -38,10 +38,12 @@ class RegistroController extends Controller
         'emergencias' => 'Análisis de vulnerabilidad',
         'rescate' => 'Planes de rescate en alturas',
         'rendicion' => 'Rendición de cuentas',
+        'desplazamientos' => 'Planificación de desplazamientos',
+        'vias' => 'Inspección de vías',
     ];
 
     /** Qué claves de formato entran en cada listado (patrón LIKE). */
-    public const CLAVES = ['preop' => 'preop_%', 'ats' => 'ats', 'alturas' => 'alturas', 'inspecciones' => 'insp_%', 'epp' => 'epp', 'permisos' => 'permiso', 'capacitaciones' => 'capacitacion', 'actas' => 'acta_comite', 'simulacros' => 'simulacro', 'revisiones' => 'revision_direccion', 'sociodemografica' => 'sociodemografica', 'cambios' => 'gestion_cambio', 'emergencias' => 'vulnerabilidad', 'rescate' => 'plan_rescate', 'rendicion' => 'rendicion_cuentas'];
+    public const CLAVES = ['preop' => 'preop_%', 'ats' => 'ats', 'alturas' => 'alturas', 'inspecciones' => 'insp_%', 'epp' => 'epp', 'permisos' => 'permiso', 'capacitaciones' => 'capacitacion', 'actas' => 'acta_comite', 'simulacros' => 'simulacro', 'revisiones' => 'revision_direccion', 'sociodemografica' => 'sociodemografica', 'cambios' => 'gestion_cambio', 'emergencias' => 'vulnerabilidad', 'rescate' => 'plan_rescate', 'rendicion' => 'rendicion_cuentas', 'desplazamientos' => 'desplazamiento', 'vias' => 'insp_vias'];
 
     public function index(Request $request, string $lista)
     {

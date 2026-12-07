@@ -9,6 +9,7 @@ use App\Models\Trabajador;
 use App\Models\User;
 use App\Notifications\EventoReportado;
 use App\Support\Exportar;
+use App\Support\Pesv;
 use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
@@ -34,6 +35,7 @@ class EventoController extends Controller
         return view('eventos.form', [
             'tipo' => $request->query('tipo', 'accidente'),
             'trabajadores' => Trabajador::where('activo', true)->orderBy('nombre')->pluck('nombre', 'id'),
+            'vehiculos' => \App\Models\Vehiculo::where('activo', true)->orderBy('placa')->pluck('placa', 'id'),
         ]);
     }
 
@@ -49,7 +51,16 @@ class EventoController extends Controller
             'lesion' => 'nullable|string|max:100',
             'parte_cuerpo' => 'nullable|string|max:100',
             'testigos' => 'nullable|string|max:1000',
-        ], [], ['trabajador_id' => 'trabajador afectado', 'ocurrido_at' => 'fecha y hora']);
+            // Siniestro vial (PESV, Res. 40595 pasos 13 y 21).
+            'vial' => 'boolean',
+            'vehiculo_id' => ['nullable', Rule::exists('vehiculos', 'id')->where('empresa_id', Tenant::id())],
+            'ambito' => ['required_if_accepted:vial', 'nullable', Rule::in(array_keys(Pesv::AMBITOS))],
+            'perdida' => ['required_if_accepted:vial', 'nullable', Rule::in(array_keys(Pesv::PERDIDAS))],
+        ], [], ['trabajador_id' => 'trabajador afectado', 'ocurrido_at' => 'fecha y hora', 'ambito' => 'tipo de desplazamiento', 'perdida' => 'nivel de pérdida']);
+        $datos['vial'] = $request->boolean('vial');
+        if (! $datos['vial']) {
+            $datos = array_merge($datos, ['vehiculo_id' => null, 'ambito' => null, 'perdida' => null]);
+        }
 
         $e = Evento::create($datos + ['reportado_por' => $request->user()->id]);
         Bitacora::log('evento_reportado', $e);
@@ -102,6 +113,9 @@ class EventoController extends Controller
             'conclusiones' => 'required|string|max:5000',
             'dias_incapacidad' => 'nullable|integer|min:0|max:3000',
             'dias_cargados' => 'nullable|integer|min:0|max:6000',
+            'perdida' => [Rule::requiredIf($evento->vial), 'nullable', Rule::in(array_keys(Pesv::PERDIDAS))],
+            'costo_directo' => 'nullable|integer|min:0|max:99999999999',
+            'costo_indirecto' => 'nullable|integer|min:0|max:99999999999',
         ], ['equipo.min' => 'El equipo investigador debe tener al menos 2 personas.'], ['causas_basicas' => 'causas básicas']);
 
         $datos['dias_incapacidad'] ??= 0;
@@ -154,12 +168,13 @@ class EventoController extends Controller
 
     public function exportar(Request $request, string $formato)
     {
-        $eventos = $this->visibles($request)->with('trabajador')->latest('ocurrido_at')->limit(5000)->get();
+        $eventos = $this->visibles($request)->with('trabajador', 'vehiculo')->latest('ocurrido_at')->limit(5000)->get();
 
         return Exportar::listado($formato, 'Incidentes y accidentes', ['Eventos' => [
-            ['No.', 'Tipo', 'Fecha y hora', 'Trabajador', 'Lugar', 'Descripción', 'Lesión', 'Parte del cuerpo', 'Días de incapacidad', 'Días cargados', 'FURAT', 'Investigado', 'Estado'],
+            ['No.', 'Tipo', 'Fecha y hora', 'Trabajador', 'Lugar', 'Descripción', 'Lesión', 'Parte del cuerpo', 'Días de incapacidad', 'Días cargados', 'FURAT', 'Investigado', 'Estado', 'Siniestro vial', 'Vehículo', 'Desplazamiento', 'Nivel de pérdida', 'Costo directo', 'Costo indirecto'],
             $eventos->map(fn ($e) => [$e->id, Evento::TIPOS[$e->tipo], $e->ocurrido_at, $e->trabajador?->nombre, $e->lugar, $e->descripcion, $e->lesion, $e->parte_cuerpo,
-                $e->dias_incapacidad, $e->dias_cargados, $e->furat_radicado ? "{$e->furat_radicado} ({$e->furat_at->format('d/m/Y')})" : '', $e->investigado_at, Evento::ESTADOS[$e->estado]])->all(),
+                $e->dias_incapacidad, $e->dias_cargados, $e->furat_radicado ? "{$e->furat_radicado} ({$e->furat_at->format('d/m/Y')})" : '', $e->investigado_at, Evento::ESTADOS[$e->estado],
+                $e->vial ? 'Sí' : 'No', $e->vehiculo?->placa, Pesv::AMBITOS[$e->ambito] ?? '', Pesv::PERDIDAS[$e->perdida] ?? '', $e->costo_directo, $e->costo_indirecto])->all(),
         ]], 'FT-SST-EVE');
     }
 
@@ -174,6 +189,8 @@ class EventoController extends Controller
             'Reporte' => [['Dato', 'Valor'], [
                 ['Tipo', Evento::TIPOS[$e->tipo]], ['Fecha y hora', $e->ocurrido_at], ['Trabajador', $e->trabajador ? "{$e->trabajador->nombre} · CC {$e->trabajador->cedula}" : ''],
                 ['Lugar', $e->lugar], ['Descripción', $e->descripcion], ['Lesión', $e->lesion], ['Parte del cuerpo', $e->parte_cuerpo], ['Testigos', $e->testigos],
+                ...($e->vial ? [['Siniestro vial', ($e->vehiculo?->placa ? 'Vehículo '.$e->vehiculo->placa.' · ' : '').(Pesv::AMBITOS[$e->ambito] ?? '').' · '.(Pesv::PERDIDAS[$e->perdida] ?? '')],
+                    ['Costos', 'Directos $'.number_format((int) $e->costo_directo, 0, ',', '.').' · indirectos $'.number_format((int) $e->costo_indirecto, 0, ',', '.')]] : []),
                 ['Reportó', $e->reportante->name.' el '.$e->created_at->format('d/m/Y H:i')],
                 ['FURAT', $e->furat_radicado ? "{$e->furat_radicado}, radicado el {$e->furat_at->format('d/m/Y')}" : 'Sin registrar'],
             ]],

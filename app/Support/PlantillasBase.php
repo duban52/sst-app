@@ -43,6 +43,8 @@ class PlantillasBase
             'rendicion_cuentas' => ['Rendición de cuentas en SST', 'FT-SST-RDC-01', self::rendicionCuentas()],
             'insp_caidas' => ['Inspección de equipos de protección contra caídas', 'FT-SST-INS-01', self::inspCaidas()],
             'insp_emergencias' => ['Inspección de botiquín, extintor y camilla', 'FT-SST-INS-02', self::inspEmergencias()],
+            'desplazamiento' => ['Planificación de desplazamiento laboral', 'FT-PESV-DES-01', self::desplazamiento()],
+            'insp_vias' => ['Inspección de vías internas y rutas frecuentes', 'FT-PESV-VIA-01', self::inspVias()],
         ];
     }
 
@@ -442,6 +444,7 @@ class PlantillasBase
                 ['id' => 'tema', 'label' => 'Tema', 'tipo' => 'text', 'requerido' => true, 'memoria' => false],
                 ['id' => 'tipo', 'label' => 'Tipo', 'tipo' => 'select', 'requerido' => true, 'memoria' => false,
                     'opciones' => ['Inducción', 'Reinducción', 'Capacitación', 'Entrenamiento', 'Simulacro', 'Charla de seguridad']],
+                ['id' => 'seguridad_vial', 'label' => '¿Es formación en seguridad vial (PESV)?', 'tipo' => 'select', 'opciones' => self::SINO, 'memoria' => false],
                 ['id' => 'fecha', 'label' => 'Fecha', 'tipo' => 'date', 'requerido' => true, 'hoy' => true],
                 ['id' => 'duracion', 'label' => 'Duración (horas)', 'tipo' => 'number', 'requerido' => true, 'memoria' => false],
                 ['id' => 'lugar', 'label' => 'Lugar o modalidad', 'tipo' => 'text'],
@@ -465,7 +468,7 @@ class PlantillasBase
     {
         return ['flujo' => 'firmas', 'secciones' => [
             ['titulo' => 'Reunión', 'campos' => [
-                ['id' => 'comite', 'label' => 'Comité', 'tipo' => 'select', 'requerido' => true, 'opciones' => ['COPASST', 'Vigía de SST', 'Comité de convivencia laboral']],
+                ['id' => 'comite', 'label' => 'Comité', 'tipo' => 'select', 'requerido' => true, 'opciones' => ['COPASST', 'Vigía de SST', 'Comité de convivencia laboral', 'Comité de seguridad vial']],
                 ['id' => 'tipo', 'label' => 'Tipo de reunión', 'tipo' => 'select', 'requerido' => true, 'memoria' => false, 'opciones' => ['Ordinaria', 'Extraordinaria']],
                 ['id' => 'fecha', 'label' => 'Fecha', 'tipo' => 'date', 'requerido' => true, 'hoy' => true],
                 ['id' => 'lugar', 'label' => 'Lugar o medio', 'tipo' => 'text'],
@@ -653,7 +656,7 @@ class PlantillasBase
         return ['flujo' => 'firmas', 'secciones' => [
             ['titulo' => 'Simulacro', 'campos' => [
                 ['id' => 'amenaza', 'label' => 'Emergencia simulada', 'tipo' => 'select', 'requerido' => true, 'memoria' => false,
-                    'opciones' => ['Sismo', 'Incendio', 'Evacuación general', 'Atención de lesionado', 'Derrame de sustancia', 'Amenaza o atentado', 'Otra']],
+                    'opciones' => ['Sismo', 'Incendio', 'Evacuación general', 'Atención de lesionado', 'Derrame de sustancia', 'Amenaza o atentado', 'Siniestro vial', 'Otra']],
                 ['id' => 'sede', 'label' => 'Sede', 'tipo' => 'text', 'requerido' => true],
                 ['id' => 'fecha', 'label' => 'Fecha', 'tipo' => 'date', 'requerido' => true, 'hoy' => true],
                 ['id' => 'alarma', 'label' => 'Hora de la alarma', 'tipo' => 'time', 'requerido' => true, 'memoria' => false],
@@ -718,6 +721,64 @@ class PlantillasBase
     }
 
     /** Recursos para emergencias (Decreto 1072, 2.2.4.6.25; Res. 0312, estándar de plan de emergencias). */
+    /** PESV paso 15: planificación del desplazamiento laboral antes de salir. */
+    public static function desplazamiento(): array
+    {
+        return ['flujo' => 'aprobacion', 'secciones' => [
+            ['titulo' => 'Desplazamiento', 'campos' => [
+                ['id' => 'conductor', 'label' => 'Conductor', 'tipo' => 'persona', 'rol_firma' => 'Conductor', 'requerido' => true, 'yo' => true],
+                ['id' => 'fecha', 'label' => 'Fecha', 'tipo' => 'date', 'requerido' => true, 'hoy' => true],
+                ['id' => 'vehiculo', 'label' => 'Vehículo (placa) o medio de transporte', 'tipo' => 'text', 'requerido' => true, 'memoria' => true],
+                ['id' => 'origen', 'label' => 'Origen', 'tipo' => 'text', 'requerido' => true, 'memoria' => true],
+                ['id' => 'destino', 'label' => 'Destino', 'tipo' => 'text', 'requerido' => true, 'memoria' => false],
+                ['id' => 'ruta', 'label' => 'Ruta prevista (vías principales)', 'tipo' => 'textarea', 'memoria' => false],
+                ['id' => 'km', 'label' => 'Distancia aproximada (km)', 'tipo' => 'number', 'requerido' => true, 'memoria' => false],
+                ['id' => 'salida', 'label' => 'Hora de salida', 'tipo' => 'time', 'requerido' => true, 'memoria' => false],
+                ['id' => 'llegada', 'label' => 'Hora estimada de llegada', 'tipo' => 'time', 'requerido' => true, 'memoria' => false],
+            ]],
+            ['titulo' => 'Antes de salir', 'escala' => ['opciones' => ['Sí', 'No'], 'fallas' => ['No'], 'alertas' => []], 'campos' => self::checks([
+                ['preop', 'Se hizo la inspección preoperacional del vehículo', self::C],
+                ['descanso', 'El conductor descansó y no supera la jornada máxima', self::C],
+                ['pausas', 'Se planearon pausas cada 2 horas de conducción en trayectos largos'],
+                ['clima', 'Se revisó el estado de las vías y el clima'],
+                ['contacto', 'Se informó la ruta y el contacto de emergencia'],
+                ['velocidad', 'Conoce los límites de velocidad de la ruta y de la empresa'],
+            ])],
+            ['titulo' => 'Riesgos', 'campos' => [
+                ['id' => 'riesgos', 'label' => 'Puntos críticos o riesgos de la ruta', 'tipo' => 'textarea', 'memoria' => false],
+                ['id' => 'aprueba', 'label' => 'Autoriza el desplazamiento', 'tipo' => 'persona', 'rol_firma' => 'Autoriza', 'requerido' => true],
+            ]],
+        ]];
+    }
+
+    /** PESV paso 14: vías seguras administradas por la organización y rutas frecuentes. */
+    public static function inspVias(): array
+    {
+        $esc = ['opciones' => ['Cumple', 'No cumple', 'No aplica'], 'fallas' => ['No cumple'], 'alertas' => []];
+
+        return ['flujo' => 'registro', 'secciones' => [
+            ['titulo' => 'Vía', 'campos' => [
+                ['id' => 'via', 'label' => 'Vía, tramo o parqueadero inspeccionado', 'tipo' => 'text', 'requerido' => true, 'memoria' => true],
+                ['id' => 'tipo_via', 'label' => 'Tipo', 'tipo' => 'select', 'requerido' => true, 'memoria' => true,
+                    'opciones' => ['Vía interna de la empresa', 'Parqueadero', 'Ruta frecuente externa', 'Entorno próximo a la sede']],
+            ]],
+            ['titulo' => 'Condiciones', 'escala' => $esc, 'campos' => self::checks([
+                ['superficie', 'Superficie sin huecos, derrames ni obstáculos', self::C],
+                ['senalizacion', 'Señalización vertical y horizontal visible'],
+                ['velocidad', 'Límite de velocidad señalizado'],
+                ['peatones', 'Zonas peatonales separadas de las vehiculares', self::C],
+                ['iluminacion', 'Iluminación suficiente'],
+                ['parqueo', 'Parqueo demarcado, en reversa y con salida despejada'],
+                ['drenaje', 'Drenaje adecuado, sin encharcamientos'],
+            ])],
+            ['titulo' => 'Resultado', 'campos' => [
+                ['id' => 'puntos_criticos', 'label' => 'Puntos críticos encontrados', 'tipo' => 'textarea'],
+                ['id' => 'recomendaciones', 'label' => 'Recomendaciones', 'tipo' => 'textarea'],
+                ['id' => 'inspector', 'label' => 'Inspeccionado por', 'tipo' => 'persona', 'rol_firma' => 'Inspector', 'requerido' => true],
+            ]],
+        ]];
+    }
+
     public static function inspEmergencias(): array
     {
         $esc = ['opciones' => ['Cumple', 'No cumple', 'No aplica'], 'fallas' => ['No cumple'], 'alertas' => []];
