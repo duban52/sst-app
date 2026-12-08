@@ -156,7 +156,7 @@ class DatabaseSeeder extends Seeder
         $preop = \App\Models\Plantilla::withoutGlobalScopes()->where(['empresa_id' => $empresa->id, 'clave' => 'preop_moto'])->first();
         $juan = User::where('email', 'tecnico@sst.test')->first();
         foreach ([[2, 15000], [1, 15800], [0, 16400]] as [$meses, $km]) {
-            (new \App\Models\Registro(['plantilla_id' => $preop->id, 'clave' => 'preop_moto', 'plantilla_version' => $preop->version, 'definicion' => $preop->definicion,
+            (new \App\Models\Registro(['plantilla_id' => $preop->id, 'clave' => 'preop_moto', 'plantilla_version' => $preop->version, 'definicion' => $preop->definicion + ['nombre' => $preop->nombre, 'codigo' => $preop->codigo, 'version' => $preop->version],
                 'user_id' => $juan->id, 'vehiculo_id' => $moto->id, 'respuestas' => ['kilometraje' => $km], 'estado' => 'enviado', 'resultado' => 'apto']))
                 ->forceFill(['empresa_id' => $empresa->id, 'created_at' => now()->subMonthsNoOverflow($meses)->startOfMonth()->addDays(2)])->save();
         }
