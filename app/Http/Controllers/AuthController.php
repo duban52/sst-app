@@ -116,6 +116,10 @@ class AuthController extends Controller
         $request->session()->put('2fa.vence', now()->addMinutes(10)->timestamp);
         $request->session()->put('2fa.intentos', 0);
         $user->notify(new CodigoAcceso($codigo));
+        // Solo fuera de producción: el código queda en storage/logs para poder entrar si el correo no sale.
+        if (! app()->isProduction()) {
+            \Illuminate\Support\Facades\Log::info("Código de acceso de {$user->email}: {$codigo}");
+        }
     }
 
     private function entrar(Request $request, User $user, bool $recordar)
