@@ -444,6 +444,25 @@ class SstTest extends TestCase
         $this->actingAs($op)->get(route('eventos.show', $e))->assertSee('Verificado y registrado');
     }
 
+    public function test_matriz_de_formacion_actualiza_alturas_y_consolida_por_trabajador(): void
+    {
+        [$empresa, $op, $t] = $this->escenario();
+        $admin = User::create(['empresa_id' => $empresa->id, 'name' => 'SST', 'email' => 'sst@x.test', 'rol' => 'admin_sst', 'password' => 'Clave.12345']);
+        $vence = now()->addYears(2)->toDateString();
+        $this->actingAs($admin)->post(route('matrices.store', 'formacion'), ['trabajador_id' => $t->id, 'tipo' => 'alturas_reentrenamiento',
+            'fecha' => today()->toDateString(), 'horas' => 20, 'vence' => $vence])->assertSessionHasNoErrors();
+        $this->assertSame($vence, $t->fresh()->alturas_certificado_vence->toDateString());
+        $this->post(route('matrices.store', 'formacion'), ['trabajador_id' => $t->id, 'tipo' => 'induccion', 'fecha' => today()->toDateString(), 'horas' => 4]);
+        $this->get(route('matrices.index', 'formacion'))->assertOk()->assertSee('Reentrenamiento en alturas');
+        foreach (['excel', 'pdf'] as $f) {
+            $this->get(route('formacion.consolidado', $f))->assertOk();
+            $this->get(route('documentos.exportar', $f))->assertOk();
+        }
+        $this->actingAs($op)->get(route('matrices.index', 'formacion'))->assertForbidden();
+        $this->actingAs($op)->get(route('guias'))->assertOk()->assertSee('NTC 1461');
+        $this->assertTrue(\App\Models\RequisitoLegal::where('numero', '2365')->exists());
+    }
+
     public function test_matrices_de_peligros_legal_plan_y_acciones(): void
     {
         [$empresa, $admin, $t] = $this->escenario("admin_sst");

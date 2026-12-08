@@ -16,6 +16,7 @@ use App\Http\Controllers\ExamenController;
 use App\Http\Controllers\QuejaController;
 use App\Http\Controllers\ExportarController;
 use App\Http\Controllers\PerfilController;
+use App\Http\Controllers\FormacionController;
 use App\Http\Controllers\MensajeController;
 use App\Http\Controllers\PesvController;
 use App\Http\Controllers\SeguridadController;
@@ -98,6 +99,7 @@ Route::middleware('auth')->group(function () {
             Route::get('matriz/{tipo}/{id}/archivo/{campo}', [MatrizController::class, 'archivo'])->whereNumber('id')->name('matrices.archivo');
             Route::get('documentos/exportar/{formato}', [DocumentoController::class, 'exportar'])->name('documentos.exportar');
             Route::get('mensajes/entregas/{formato}', [MensajeController::class, 'entregas'])->name('mensajes.entregas');
+            Route::get('formacion/consolidado/{formato}', [FormacionController::class, 'consolidado'])->middleware('rol:admin_sst')->name('formacion.consolidado');
             Route::get('documentos/{documento}/lecturas/{formato}', [DocumentoController::class, 'lecturas'])->name('documentos.lecturas');
         });
         Route::middleware('rol:admin_sst')->group(function () {
@@ -144,6 +146,7 @@ Route::middleware('auth')->group(function () {
             Route::resource('examenes', ExamenController::class)->except(['show', 'destroy'])->parameters(['examenes' => 'examen']);
             Route::get('examenes/{examen}/soporte', [ExamenController::class, 'soporte'])->name('examenes.soporte');
         });
+        Route::view('guias', 'guias')->name('guias');
         Route::get('convivencia/queja', [QuejaController::class, 'create'])->name('quejas.create');
         Route::post('convivencia/queja', [QuejaController::class, 'store'])->middleware('throttle:5,1')->name('quejas.store');
         Route::get('convivencia/quejas', [QuejaController::class, 'index'])->name('quejas.index');

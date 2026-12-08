@@ -163,6 +163,12 @@ class DatabaseSeeder extends Seeder
         $moto->update(['kilometraje' => 16400]);
         $crear(\App\Models\OperacionVial::class, ['anio' => $hace->year, 'mes' => $hace->month, 'dias_conductor' => 72, 'excesos_jornada' => 2, 'dias_vehiculo' => 70,
             'desplazamientos' => 180, 'excesos_velocidad' => 4, 'vehiculos_laborales' => 4, 'vehiculos_velocidad' => 3]);
+        // Matriz de formación: inducción de todos, curso de alturas y una capacitación por vencer.
+        foreach ($t as $i => $tr) {
+            $crear(\App\Models\Formacion::class, ['trabajador_id' => $tr->id, 'tipo' => 'induccion', 'nombre' => 'Inducción en SST', 'entidad' => 'SST INTERYA', 'fecha' => now()->subMonths(6 + $i), 'horas' => 4]);
+        }
+        $crear(\App\Models\Formacion::class, ['trabajador_id' => $t[0]->id, 'tipo' => 'alturas_reentrenamiento', 'entidad' => 'Centro de entrenamiento ficticio', 'fecha' => now()->subMonths(11), 'horas' => 20, 'vence' => now()->addMonth()->addDays(5)]);
+        $crear(\App\Models\Formacion::class, ['trabajador_id' => $t[1]->id, 'tipo' => 'brigada', 'nombre' => 'Primeros auxilios básicos', 'entidad' => 'ARL', 'fecha' => now()->subYear()->addDays(20), 'horas' => 8, 'vence' => now()->addDays(20)]);
         session()->forget('empresa_id');
     }
 }

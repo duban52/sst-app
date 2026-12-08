@@ -38,6 +38,10 @@ class AlertasVencimientos extends Command
                 $items->push(...$this->aviso($r->licencia_vence, $r->trabajador->nombre, 'Licencia en SST del responsable del SG-SST', $r->trabajador->user));
                 $items->push(...$this->aviso($r->actualizacion_vence, $r->trabajador->nombre, 'Actualización de 20 horas del curso SG-SST', $r->trabajador->user));
             }
+            foreach (\App\Models\Formacion::withoutGlobalScopes()->whereNull('deleted_at')->where('empresa_id', $empresa->id)->whereNotNull('vence')
+                ->whereNotIn('tipo', \App\Models\Formacion::ALTURAS)->with('trabajador.user')->get() as $x) {
+                $items->push(...$this->aviso($x->vence, $x->trabajador->nombre, \App\Models\Formacion::TIPOS[$x->tipo].($x->nombre ? ": {$x->nombre}" : ''), $x->trabajador->user));
+            }
             if ($items->isEmpty()) {
                 continue;
             }

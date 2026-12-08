@@ -17,7 +17,7 @@ class Matrices
 {
     public const TIPOS = ['peligros', 'legal', 'plan', 'acciones', 'brigada', 'comites', 'contratistas', 'vigilancia', 'psicosocial', 'auditorias', 'responsables', 'mantenimientos',
         'plan_pesv', 'riesgos_viales', 'metas_pesv', 'pruebas_conductor', 'comparendos', 'operacion_vial',
-        'mensajes'];
+        'mensajes', 'formacion'];
 
     private const SN = ['Si' => 'Sí', 'No' => 'No'];
 
@@ -516,6 +516,40 @@ class Matrices
                 ['Entregas del mes', \App\Models\MensajeEntrega::where('entregado_at', '>=', now()->startOfMonth())->count(), ''],
                 ['Confirmadas del mes', \App\Models\MensajeEntrega::where('entregado_at', '>=', now()->startOfMonth())->whereNotNull('leido_at')->count(), '']],
             'extra' => ['Entregas (evidencia de divulgación)', 'mensajes.entregas'],
+        ];
+    }
+
+    private static function formacion(): array
+    {
+        $f = \App\Models\Formacion::class;
+        $chip = fn ($x) => ! $x->vence ? ['Sin vencimiento', 'gray'] : ($x->vence->isPast() && ! $x->vence->isToday() ? ['Vencido', 'red']
+            : ($x->vence->lte(today()->addDays(30)) ? ['Vence en '.today()->diffInDays($x->vence).' días', 'amber'] : ['Vigente', 'green']));
+
+        return [
+            'modelo' => $f, 'titulo' => 'Matriz de formación y competencias', 'singular' => 'formación', 'codigo' => 'FT-SST-MFC', 'privado' => true,
+            'ayuda' => 'Inducción, reinducción, cursos de alturas, capacitaciones y certificados de cada trabajador (Decreto 1072, 2.2.4.6.11). Lo que tiene vencimiento entra en las alertas diarias; un curso de alturas actualiza la ficha del trabajador. Solo la ve SST.',
+            'campos' => [
+                'trabajador_id' => ['Trabajador', 'trabajador', null, true], 'tipo' => ['Tipo', 'select', $f::TIPOS, true], 'nombre' => ['Tema o nombre del curso', 'text'],
+                'entidad' => ['Entidad o instructor', 'text'], 'fecha' => ['Fecha', 'date', null, true], 'horas' => ['Horas', 'number'],
+                'vence' => ['Vence', 'date'], 'soporte_path' => ['Certificado o soporte', 'archivo'],
+            ],
+            'despues_guardar' => function ($x) use ($f) {
+                $t = $x->trabajador;
+                if (in_array($x->tipo, $f::ALTURAS, true) && $x->vence && (! $t->alturas_certificado_vence || $x->vence->gt($t->alturas_certificado_vence))) {
+                    $t->update(['alturas_certificado_vence' => $x->vence]);
+                }
+            },
+            'columnas' => [
+                'Trabajador' => fn ($x) => $x->trabajador->nombre, 'Cédula' => fn ($x) => $x->trabajador->cedula, 'Cargo' => fn ($x) => $x->trabajador->cargo,
+                'Tipo' => fn ($x) => $f::TIPOS[$x->tipo], 'Tema' => fn ($x) => $x->nombre, 'Entidad' => fn ($x) => $x->entidad, 'Fecha' => fn ($x) => $x->fecha,
+                'Horas' => fn ($x) => $x->horas, 'Vence' => fn ($x) => $x->vence, 'Estado' => fn ($x) => $chip($x)[0],
+            ],
+            'tarjeta' => fn ($x) => [$x->trabajador->nombre, $f::TIPOS[$x->tipo].($x->nombre ? ' · '.$x->nombre : '').' · '.$x->fecha->format('d/m/Y'), ...$chip($x)],
+            'consulta' => fn ($q) => $q->with('trabajador')->orderByRaw('vence is null')->orderBy('vence')->orderByDesc('fecha')->get(),
+            'resumen' => fn ($x) => [['Registros', $x->count(), ''], ['Vencidos', $x->filter(fn ($y) => $chip($y)[1] === 'red')->count(), ''],
+                ['Vencen en 30 días', $x->filter(fn ($y) => $chip($y)[1] === 'amber')->count(), ''],
+                ['Horas del año', $x->filter(fn ($y) => $y->fecha->year === now()->year)->sum('horas'), '']],
+            'extra' => ['Consolidado por trabajador', 'formacion.consolidado'],
         ];
     }
 

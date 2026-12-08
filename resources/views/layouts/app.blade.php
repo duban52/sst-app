@@ -43,8 +43,10 @@
                     <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('indicadores.index') }}">Indicadores</a>
                     <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('pesv.index') }}">Seguridad vial (PESV)</a>
                     <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('matrices.index', 'mensajes') }}">Mensajes de autocuidado y pausas</a>
+                    @if($u->esRol('admin_sst'))<a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('matrices.index', 'formacion') }}">Matriz de formación</a>@endif
                 @endif
-                <a class="block rounded-lg px-3 py-2 font-semibold text-red-700 hover:bg-red-50" href="{{ route('eventos.create') }}">Reportar incidente o condición insegura</a>
+                <a class="block rounded-lg px-3 py-2 font-semibold text-red-700 hover:bg-red-50" href="{{ route('eventos.create') }}">Reportar un peligro, incidente o accidente</a>
+                <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('guias') }}">Guías: colores, emergencias y convivencia</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('eventos.index') }}">Incidentes y accidentes</a>
                 @if($u->esRol('admin_sst', 'gestion_humana'))
                     <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('examenes.index') }}">Evaluaciones médicas</a>

@@ -24,6 +24,7 @@
     @endif
 
     @include('partials.exportar', ['excel' => route('documentos.exportar', ['excel', 'tipo' => request('tipo')]), 'pdf' => route('documentos.exportar', ['pdf', 'tipo' => request('tipo')])])
+    <p class="text-right text-xs text-gray-500">El listado maestro incluye cada documento cargado aquí y los {{ \App\Models\Plantilla::count() }} formatos digitales de la app, con su versión vigente.</p>
 
     <section class="card divide-y divide-gray-100 p-0">
         @forelse($docs as $d)

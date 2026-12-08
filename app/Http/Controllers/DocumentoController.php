@@ -37,7 +37,12 @@ class DocumentoController extends Controller
             ['Código', 'Nombre', 'Tipo', 'Proceso', 'Versión', 'Estado', 'Aprobado por', 'Aprobado el', 'Revisar antes de', 'Lectura obligatoria', 'Lecturas confirmadas'],
             $docs->map(fn ($d) => [$d->codigo, $d->nombre, Documento::TIPOS[$d->tipo], $d->proceso, $d->version, Documento::ESTADOS[$d->estado],
                 $d->aprobador?->name, $d->aprobado_at, $d->revisar_antes, $d->requiere_lectura, $d->requiere_lectura ? "{$d->lecturas_count} de {$usuarios}" : ''])->all(),
-        ]], 'FT-SST-LMD');
+        ],
+            // Los formatos digitales de la app entran solos: al crear o cambiar uno, cambia su versión aquí.
+            'Formatos digitales' => [['Código', 'Nombre', 'Versión', 'Última actualización', 'Registros diligenciados'],
+                \App\Models\Plantilla::orderBy('codigo')->get()->map(fn ($p) => [$p->codigo, $p->nombre, $p->version, $p->updated_at,
+                    \App\Models\Registro::where('clave', $p->clave)->count()])->all()],
+        ], 'FT-SST-LMD');
     }
 
     public function create(Request $request)

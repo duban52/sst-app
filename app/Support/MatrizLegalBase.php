@@ -28,11 +28,29 @@ class MatrizLegalBase
         ['Resolución', '0312', 2019, 'Ministerio del Trabajo', 'Estándares mínimos del SG-SST', 'Estándares mínimos', 'Arts. 3, 9, 16, 27, 28, 30', 'Autoevaluación anual de estándares mínimos, plan de mejoramiento e indicadores.'],
         ['Resolución', '4272', 2021, 'Ministerio del Trabajo', 'Trabajo seguro en alturas', 'Trabajo en alturas', 'Todo', 'Programa de protección contra caídas, permisos de trabajo, certificación y equipos inspeccionados.'],
         ['Resolución', '2764', 2022, 'Ministerio del Trabajo', 'Batería de instrumentos para evaluar factores de riesgo psicosocial', 'Riesgo psicosocial', 'Todo', 'Aplicar la batería de riesgo psicosocial con la periodicidad que define el nivel de riesgo.'],
+        ['Ley', '2365', 2024, 'Congreso de la República', 'Acoso sexual en el ámbito laboral', 'Convivencia laboral', 'Todo', 'Prevenir, atender y sancionar el acoso sexual laboral: política y protocolo con ruta de atención, recibir quejas por cualquier medio y proteger la estabilidad de la víctima.'],
+        ['Ley', '1355', 2009, 'Congreso de la República', 'Obesidad y enfermedades crónicas no transmisibles', 'Pausas activas y hábitos saludables', 'Art. 5', 'Promover la actividad física y las pausas activas durante la jornada laboral, con apoyo de la ARL.'],
+        ['Ley', '1523', 2012, 'Congreso de la República', 'Política nacional de gestión del riesgo de desastres', 'Emergencias', 'Arts. 2 y 42', 'Analizar los riesgos de desastre que la actividad pueda generar o que puedan afectarla, y adoptar medidas de reducción y planes de emergencia y contingencia.'],
+        ['Ley', '1575', 2012, 'Congreso de la República', 'Ley general de bomberos de Colombia', 'Emergencias', 'Todo', 'Cumplir las condiciones de seguridad humana y protección contra incendio de las instalaciones y atender las inspecciones de los bomberos.'],
+        ['Decreto', '2157', 2017, 'Presidencia de la República', 'Plan de gestión del riesgo de desastres de entidades públicas y privadas (PGRDEPP)', 'Emergencias', 'Todo', 'Formular el plan de gestión del riesgo: conocimiento y reducción del riesgo y manejo del desastre, con plan de emergencia y contingencia.'],
+        ['Decreto', '1072', 2015, 'Ministerio del Trabajo', 'Prevención, preparación y respuesta ante emergencias', 'Emergencias', 'Art. 2.2.4.6.25', 'Plan de emergencias con análisis de amenazas y vulnerabilidad, brigada capacitada y dotada, procedimientos de evacuación y simulacros como mínimo una vez al año.'],
+        ['Norma técnica', 'NTC 1461', 1987, 'ICONTEC', 'Higiene y seguridad. Colores y señales de seguridad', 'Señalización y código de colores', 'Todo', 'Señalizar con los colores y formas de seguridad: rojo (prohibición y equipos contra incendio), amarillo (advertencia), azul (obligación) y verde (salvamento, evacuación y primeros auxilios).'],
         ['Ley', '1503', 2011, 'Congreso de la República', 'Seguridad vial', 'Plan estratégico de seguridad vial', 'Art. 12 (modificado por Ley 2050 de 2020)', 'Diseñar e implementar el PESV si la empresa tiene la flota o conductores que la norma exige.'],
         ['Resolución', '20223040040595', 2022, 'Ministerio de Transporte', 'Metodología del Plan Estratégico de Seguridad Vial', 'Plan estratégico de seguridad vial', 'Todo (compilada en Res. 20223040045295 de 2022)', 'Diseñar, implementar y verificar el PESV según el nivel de la empresa; inspecciones preoperacionales.'],
         ['Resolución', '1843', 2025, 'Ministerio del Trabajo', 'Evaluaciones médicas ocupacionales', 'Evaluaciones médicas', 'Todo (deroga la Res. 2346 de 2007)', 'Practicar evaluaciones de preingreso, periódicas, egreso, post-incapacidad, retorno laboral y seguimiento; custodia de historias clínicas.'],
         ['Decreto', '1347', 2021, 'Ministerio del Trabajo', 'Programa de prevención de accidentes mayores', 'Accidentes mayores', 'Todo', 'Aplica si la empresa maneja sustancias peligrosas en las cantidades umbral.'],
     ];
+
+    /** Normas agregadas después: se suman a las matrices que ya existen sin tocar lo que la empresa cambió. */
+    public static function completar(Empresa $empresa): void
+    {
+        foreach (self::NORMAS as [$tipo, $numero, $anio, $emisor, $titulo, $tema, $articulos, $obligacion]) {
+            $q = RequisitoLegal::withoutGlobalScopes()->where('empresa_id', $empresa->id)->where('numero', $numero)->where('anio', $anio)->where('titulo', $titulo);
+            if (! $q->exists()) {
+                (new RequisitoLegal(compact('tipo', 'numero', 'anio', 'emisor', 'titulo', 'tema', 'articulos', 'obligacion')))->forceFill(['empresa_id' => $empresa->id])->save();
+            }
+        }
+    }
 
     public static function crearPara(Empresa $empresa): void
     {
