@@ -31,13 +31,14 @@
 
     <section class="card space-y-2 text-sm">
         <h2 class="font-semibold">Convivencia laboral, acoso laboral y acoso sexual</h2>
-        <p>Si eres víctima o testigo de acoso laboral (Ley 1010 de 2006) o de acoso sexual (Ley 2365 de 2024), preséntalo al comité de convivencia laboral (Res. 3461 de 2025). Solo lo ven los miembros del comité y se trata con confidencialidad.</p>
+        <p><b>Acoso laboral</b> (Ley 1010 de 2006): preséntalo al comité de convivencia laboral (Res. 3461 de 2025). Solo lo ven los miembros del comité y se trata con reserva.</p>
         <ol class="list-decimal space-y-1 pl-5">
-            <li>Presenta la queja en la app, por escrito o de forma verbal a un miembro del comité.</li>
+            <li>Presenta la queja por escrito en la app.</li>
             <li>El comité escucha a las partes y busca un acuerdo con un plan de mejora.</li>
             <li>Si no hay acuerdo o la conducta sigue, el caso pasa a la alta dirección y puedes acudir al inspector del trabajo.</li>
         </ol>
-        <p class="text-xs text-gray-500">Nadie puede ser despedido ni tomar represalias contra quien presenta una queja de buena fe.</p>
+        <p><b>Acoso sexual</b> (Ley 2365 de 2024): no lo tramita el comité de convivencia. Repórtalo a gestión humana o a la gerencia por cualquier medio; también puedes denunciarlo ante la Fiscalía.</p>
+        <p class="text-xs text-gray-500">Nadie puede tomar represalias contra quien presenta una queja de buena fe.</p>
         <a href="{{ route('quejas.create') }}" class="btn btn-sec w-full">Presentar una queja</a>
     </section>
 </div>
