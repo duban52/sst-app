@@ -42,6 +42,7 @@
                     <a class="block rounded-lg px-3 py-2 font-semibold hover:bg-gray-100" href="{{ route('sistema') }}">Sistema de gestión</a>
                     <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('indicadores.index') }}">Indicadores</a>
                     <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('pesv.index') }}">Seguridad vial (PESV)</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('matrices.index', 'mensajes') }}">Mensajes de autocuidado y pausas</a>
                 @endif
                 <a class="block rounded-lg px-3 py-2 font-semibold text-red-700 hover:bg-red-50" href="{{ route('eventos.create') }}">Reportar incidente o condición insegura</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('eventos.index') }}">Incidentes y accidentes</a>
@@ -108,6 +109,7 @@
         </div>
     @endif
     @yield('contenido')
+    @include('mensajes.modal')
 </main>
 
 @if(\App\Support\Tenant::id())

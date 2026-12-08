@@ -16,6 +16,7 @@ use App\Http\Controllers\ExamenController;
 use App\Http\Controllers\QuejaController;
 use App\Http\Controllers\ExportarController;
 use App\Http\Controllers\PerfilController;
+use App\Http\Controllers\MensajeController;
 use App\Http\Controllers\PesvController;
 use App\Http\Controllers\SeguridadController;
 use App\Http\Controllers\PlantillaController;
@@ -55,6 +56,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', DashboardController::class)->name('inicio');
 
         Route::get('perfil', [PerfilController::class, 'show'])->name('perfil');
+        Route::post('mensajes/{entrega}/leido', [MensajeController::class, 'leido'])->name('mensajes.leido');
         Route::post('perfil/firma', [PerfilController::class, 'firma'])->name('perfil.firma');
         Route::get('perfil/firma', [PerfilController::class, 'verFirma'])->name('perfil.firma.ver');
         Route::put('perfil/clave', [PerfilController::class, 'clave'])->name('perfil.clave');
@@ -95,6 +97,7 @@ Route::middleware('auth')->group(function () {
             Route::get('matriz/{tipo}/exportar/{formato}', [MatrizController::class, 'exportar'])->name('matrices.exportar');
             Route::get('matriz/{tipo}/{id}/archivo/{campo}', [MatrizController::class, 'archivo'])->whereNumber('id')->name('matrices.archivo');
             Route::get('documentos/exportar/{formato}', [DocumentoController::class, 'exportar'])->name('documentos.exportar');
+            Route::get('mensajes/entregas/{formato}', [MensajeController::class, 'entregas'])->name('mensajes.entregas');
             Route::get('documentos/{documento}/lecturas/{formato}', [DocumentoController::class, 'lecturas'])->name('documentos.lecturas');
         });
         Route::middleware('rol:admin_sst')->group(function () {
@@ -126,11 +129,14 @@ Route::middleware('auth')->group(function () {
         Route::get('eventos/exportar/{formato}', [EventoController::class, 'exportar'])->name('eventos.exportar');
         Route::get('eventos/{evento}', [EventoController::class, 'show'])->whereNumber('evento')->name('eventos.show');
         Route::get('eventos/{evento}/informe/{formato}', [EventoController::class, 'informe'])->name('eventos.informe');
+        Route::get('eventos/{evento}/archivos/{archivo}', [EventoController::class, 'archivo'])->name('eventos.archivo');
         Route::middleware('rol:admin_sst')->group(function () {
             Route::put('eventos/{evento}/furat', [EventoController::class, 'furat'])->name('eventos.furat');
             Route::put('eventos/{evento}/investigacion', [EventoController::class, 'investigar'])->name('eventos.investigar');
             Route::post('eventos/{evento}/acciones', [EventoController::class, 'accion'])->name('eventos.accion');
             Route::post('eventos/{evento}/cerrar', [EventoController::class, 'cerrar'])->name('eventos.cerrar');
+            Route::put('eventos/{evento}/carpeta', [EventoController::class, 'carpeta'])->name('eventos.carpeta');
+            Route::post('eventos/{evento}/divulgar', [EventoController::class, 'divulgar'])->name('eventos.divulgar');
             Route::get('eventos/{evento}/soporte', [EventoController::class, 'soporte'])->name('eventos.soporte');
         });
         Route::middleware('rol:admin_sst,gestion_humana')->group(function () {

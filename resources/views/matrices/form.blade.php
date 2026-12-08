@@ -4,6 +4,7 @@
 <div class="mx-auto max-w-xl space-y-4">
 <form method="POST" enctype="multipart/form-data" action="{{ $fila->exists ? route('matrices.update', [$tipo, $fila->id]) : route('matrices.store', $tipo) }}" class="space-y-4">
     @csrf @if($fila->exists) @method('PUT') @endif
+    @if(request('evento_id'))<input type="hidden" name="evento_id" value="{{ (int) request('evento_id') }}">@endif
     <h1 class="text-xl font-bold">{{ $fila->exists ? 'Editar' : 'Nuevo' }}: {{ $def['singular'] }}</h1>
     <p class="text-sm text-gray-500">{{ $def['titulo'] }}</p>
     @if($fila->exists && isset($def['enlace'])) @php [$et, $eu] = $def['enlace']($fila); @endphp <a href="{{ $eu }}" class="btn btn-sec">{{ $et }}</a> @endif

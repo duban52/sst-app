@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Accion;
 use App\Models\Bitacora;
 use App\Models\Evento;
+use App\Models\EventoArchivo;
+use App\Models\Mensaje;
 use App\Models\Trabajador;
 use App\Models\User;
 use App\Notifications\EventoReportado;
@@ -56,13 +58,17 @@ class EventoController extends Controller
             'vehiculo_id' => ['nullable', Rule::exists('vehiculos', 'id')->where('empresa_id', Tenant::id())],
             'ambito' => ['required_if_accepted:vial', 'nullable', Rule::in(array_keys(Pesv::AMBITOS))],
             'perdida' => ['required_if_accepted:vial', 'nullable', Rule::in(array_keys(Pesv::PERDIDAS))],
+            'fotos' => 'nullable|array|max:6',
+            'fotos.*' => 'image|max:10240',
         ], [], ['trabajador_id' => 'trabajador afectado', 'ocurrido_at' => 'fecha y hora', 'ambito' => 'tipo de desplazamiento', 'perdida' => 'nivel de pérdida']);
         $datos['vial'] = $request->boolean('vial');
         if (! $datos['vial']) {
             $datos = array_merge($datos, ['vehiculo_id' => null, 'ambito' => null, 'perdida' => null]);
         }
 
+        unset($datos['fotos']);
         $e = Evento::create($datos + ['reportado_por' => $request->user()->id]);
+        $this->guardarArchivos($e, ['fotos' => $request->file('fotos', [])], $request->user()->id);
         Bitacora::log('evento_reportado', $e);
         $responsables = User::where('empresa_id', Tenant::id())->where('activo', true)->where('rol', 'admin_sst')->get();
         Notification::send($responsables, new EventoReportado($e));
@@ -75,7 +81,7 @@ class EventoController extends Controller
         $this->autorizarVer($request, $evento);
 
         return view('eventos.show', [
-            'e' => $evento->load('trabajador', 'reportante', 'acciones.responsable'),
+            'e' => $evento->load('trabajador', 'reportante', 'acciones.responsable', 'archivos'),
             'equipo' => Trabajador::withTrashed()->whereIn('id', $evento->equipo ?? [])->pluck('nombre'),
             'trabajadores' => Trabajador::where('activo', true)->orderBy('nombre')->pluck('nombre', 'id'),
             'gestiona' => $request->user()->esRol('admin_sst'),
@@ -149,6 +155,7 @@ class EventoController extends Controller
             $evento->esAccidente() && ! $evento->furat_at ? 'registrar el FURAT' : null,
             $evento->tipo !== 'condicion' && ! $evento->investigado_at ? 'hacer la investigación' : null,
             $evento->acciones()->where('estado', '!=', 'cerrada')->exists() ? 'cerrar todas sus acciones' : null,
+            ($c = $evento->carpetaFaltante()) ? 'completar la carpeta ('.implode(', ', $c).')' : null,
         ]);
         if ($faltan) {
             return back()->with('error', 'Para cerrar falta: '.implode(', ', $faltan).'.');
@@ -157,6 +164,61 @@ class EventoController extends Controller
         Bitacora::log('evento_cerrado', $evento);
 
         return back()->with('ok', 'Caso cerrado.');
+    }
+
+    /** Carpeta del accidente: datos y soportes de las 10 etapas. */
+    public function carpeta(Request $request, Evento $evento)
+    {
+        abort_if($evento->estado === 'cerrado', 422);
+        $datos = $request->validate([
+            'version_implicado' => 'nullable|string|max:5000',
+            'eps_reportado_at' => 'nullable|date|before_or_equal:today',
+            'leccion' => 'nullable|string|max:2000',
+            'preventivos' => 'nullable|string|max:5000',
+            'arl_cierre_at' => 'nullable|date|before_or_equal:today',
+            'archivos' => 'nullable|array',
+            'archivos.*' => [Rule::in(array_keys(array_filter(Evento::CARPETA, fn ($c) => $c[1])))],
+            'soportes' => 'nullable|array',
+            'soportes.*' => 'array|max:10',
+            'soportes.*.*' => 'file|mimes:pdf,jpg,jpeg,png,doc,docx|max:10240',
+        ], [], ['eps_reportado_at' => 'fecha del reporte a la EPS', 'arl_cierre_at' => 'fecha del cierre ARL']);
+        $evento->update(array_intersect_key($datos, array_flip(['version_implicado', 'eps_reportado_at', 'leccion', 'preventivos', 'arl_cierre_at'])));
+        $this->guardarArchivos($evento, $request->file('soportes', []), $request->user()->id);
+        Bitacora::log('evento_carpeta', $evento);
+
+        return back()->with('ok', 'Carpeta actualizada.'.(($f = $evento->carpetaFaltante()) ? ' Falta: '.implode(', ', $f).'.' : ' Está completa.'));
+    }
+
+    private function guardarArchivos(Evento $evento, array $porEtapa, int $userId): void
+    {
+        foreach ($porEtapa as $etapa => $files) {
+            if (! isset(Evento::CARPETA[$etapa]) || ! Evento::CARPETA[$etapa][1]) {
+                continue;
+            }
+            foreach ($files as $f) {
+                $evento->archivos()->create(['empresa_id' => $evento->empresa_id, 'etapa' => $etapa, 'nombre' => mb_substr($f->getClientOriginalName(), 0, 200),
+                    'path' => $f->store("eventos/{$evento->empresa_id}/{$evento->id}"), 'user_id' => $userId]);
+            }
+        }
+    }
+
+    public function archivo(Request $request, Evento $evento, EventoArchivo $archivo)
+    {
+        $this->autorizarVer($request, $evento);
+        abort_unless($archivo->evento_id === $evento->id && Storage::exists($archivo->path), 404);
+
+        return Storage::response($archivo->path, $archivo->nombre);
+    }
+
+    /** La lección aprendida se divulga como mensaje de autocuidado al terminar cualquier formato. */
+    public function divulgar(Evento $evento)
+    {
+        abort_unless($evento->leccion, 422);
+        Mensaje::create(['tipo' => 'tip', 'momento' => 'todos', 'titulo' => 'Lección aprendida', 'texto' => $evento->leccion,
+            'politica' => Evento::TIPOS[$evento->tipo].' del '.$evento->ocurrido_at->format('d/m/Y'), 'activo' => true]);
+        Bitacora::log('evento_leccion_divulgada', $evento);
+
+        return back()->with('ok', 'La lección aprendida aparecerá a todos al terminar sus formatos. Ver Mensajes de autocuidado.');
     }
 
     public function soporte(Evento $evento)
@@ -182,7 +244,7 @@ class EventoController extends Controller
     public function informe(Request $request, Evento $evento, string $formato)
     {
         $this->autorizarVer($request, $evento);
-        $e = $evento->load('trabajador', 'reportante', 'acciones.responsable');
+        $e = $evento->load('trabajador', 'reportante', 'acciones.responsable', 'archivos');
         $equipo = Trabajador::withTrashed()->whereIn('id', $e->equipo ?? [])->get()->map(fn ($t) => "{$t->nombre} ({$t->cargo})")->implode(', ');
 
         return Exportar::listado($formato, 'Investigación '.Evento::TIPOS[$e->tipo].' '.$e->ocurrido_at->format('Y-m-d'), [
@@ -201,6 +263,8 @@ class EventoController extends Controller
             ]],
             'Acciones' => [['Acción', 'Tipo', 'Responsable', 'Fecha límite', 'Estado', 'Cierre'],
                 $e->acciones->map(fn ($a) => [$a->descripcion, Accion::TIPOS[$a->tipo], $a->responsable?->nombre, $a->fecha_limite, ucfirst($a->estado), $a->cierre])->all()],
+            ...($e->esAccidente() ? ['Carpeta' => [['Etapa', 'Estado', 'Detalle', 'Soportes'], collect($e->carpeta())->map(fn ($c, $k) => [$c[0],
+                $c[1] === null ? 'No aplica' : ($c[1] ? 'Cumple' : 'Falta'), $c[2], $e->archivos->where('etapa', $k)->pluck('nombre')->implode(', ')])->values()->all()]] : []),
         ], 'FT-SST-INV');
     }
 

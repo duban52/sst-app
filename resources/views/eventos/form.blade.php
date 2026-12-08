@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('titulo', 'Reportar')
 @section('contenido')
-<form method="POST" action="{{ route('eventos.store') }}" class="mx-auto max-w-xl space-y-4" x-data="{ tipo: '{{ old('tipo', $tipo) }}' }">
+<form method="POST" enctype="multipart/form-data" action="{{ route('eventos.store') }}" class="mx-auto max-w-xl space-y-4" x-data="{ tipo: '{{ old('tipo', $tipo) }}' }">
     @csrf
     <h1 class="text-xl font-bold">Reportar un evento</h1>
     <p class="text-sm text-gray-600">Si hay un lesionado, primero atiéndelo y llama a la línea de la ARL. Luego reporta aquí: SST recibe el aviso de inmediato.</p>
@@ -52,6 +52,12 @@
                     @error('perdida')<p class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
                 </div>
             </div>
+        </div>
+        <div>
+            <label class="etiqueta" for="fotos">Fotos (hasta 6)</label>
+            <input id="fotos" name="fotos[]" type="file" accept="image/*" multiple class="campo">
+            <p class="mt-1 text-xs text-gray-500">Toma fotos del lugar o de la condición. Ayudan a SST a verificar el reporte.</p>
+            @error('fotos.*')<p class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
         </div>
         <div><label class="etiqueta" for="testigos">Testigos</label><textarea id="testigos" name="testigos" rows="2" class="campo">{{ old('testigos') }}</textarea></div>
     </div>

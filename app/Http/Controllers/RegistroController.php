@@ -218,6 +218,7 @@ class RegistroController extends Controller
         });
 
         Bitacora::log('registro_creado', $registro, ['clave' => $registro->clave, 'resultado' => $registro->resultado]);
+        \App\Support\Mensajes::alTerminar($registro, $request->user());
 
         $msg = match (true) {
             $esPreop && $noApto => 'Preoperacional enviado: el vehículo quedó NO APTO. Tu supervisor fue notificado en el tablero.',

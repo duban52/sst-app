@@ -8,4 +8,5 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Illuminate\Support\Facades\Schedule::command('sst:alertas')->dailyAt('07:00');
+Illuminate\Support\Facades\Schedule::command('sst:recordatorios')->everyMinute();
 Illuminate\Support\Facades\Schedule::command('sst:indicadores')->monthlyOn(1, '06:00');

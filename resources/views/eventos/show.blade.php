@@ -126,6 +126,8 @@
         @endif
     </section>
 
+    @include('eventos.carpeta')
+
     @if($gestiona && $abierto)
         <form method="POST" action="{{ route('eventos.cerrar', $e) }}">@csrf<button class="btn btn-ok w-full">Cerrar el caso</button></form>
     @elseif($e->cerrado_at)

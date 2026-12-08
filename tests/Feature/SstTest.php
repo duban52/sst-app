@@ -400,6 +400,50 @@ class SstTest extends TestCase
         }
     }
 
+    public function test_tip_al_terminar_el_preoperacional_y_recordatorio_de_pausa_quedan_como_evidencia(): void
+    {
+        Notification::fake();
+        [$empresa, $user, , $moto] = $this->escenario();
+        $this->actingAs($user)->post(route('registros.store', 'preop_moto'), $this->preopMoto($moto))->assertRedirect();
+        $entrega = \App\Models\MensajeEntrega::sole();
+        $this->assertSame('preop', $entrega->mensaje->momento);
+        $this->get(route('inicio'))->assertSee($entrega->mensaje->titulo)->assertSee('Entendido');
+        $this->post(route('mensajes.leido', $entrega))->assertRedirect();
+        $this->assertNotNull($entrega->fresh()->leido_at);
+        $this->get(route('inicio'))->assertDontSee('Entendido');
+
+        // Lunes 10:00: pausa activa para el personal operativo, una sola vez al día.
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-07 10:00'));
+        $this->artisan('sst:recordatorios')->assertSuccessful();
+        $this->artisan('sst:recordatorios')->assertSuccessful();
+        $this->assertSame(1, \App\Models\MensajeEntrega::where('origen', 'programado')->where('user_id', $user->id)->count());
+        Notification::assertSentTo($user, \App\Notifications\RecordatorioPausa::class);
+        $this->get(route('inicio'))->assertSee('Pausa activa');
+
+        $admin = User::create(['empresa_id' => $empresa->id, 'name' => 'SST', 'email' => 'sst@x.test', 'rol' => 'admin_sst', 'password' => 'Clave.12345']);
+        $this->actingAs($admin)->get(route('matrices.index', 'mensajes'))->assertOk()->assertSee('Cero alcohol');
+        $this->get(route('mensajes.entregas', ['excel', 'desde' => '2026-12-01']))->assertOk();
+        $this->post(route('matrices.store', 'mensajes'), ['tipo' => 'pausa', 'titulo' => 'X', 'texto' => 'Y'])->assertSessionHasErrors('hora');
+    }
+
+    public function test_trabajador_reporta_un_peligro_con_fotos_y_sst_lo_pasa_a_la_matriz(): void
+    {
+        Notification::fake();
+        \Illuminate\Support\Facades\Storage::fake();
+        [$empresa, $op] = $this->escenario();
+        $admin = User::create(['empresa_id' => $empresa->id, 'name' => 'SST', 'email' => 'sst@x.test', 'rol' => 'admin_sst', 'password' => 'Clave.12345']);
+        $this->actingAs($op)->post(route('eventos.store'), ['tipo' => 'condicion', 'ocurrido_at' => now()->subHour()->format('Y-m-d\TH:i'), 'lugar' => 'Bodega',
+            'descripcion' => 'Cables sueltos en el piso del pasillo', 'fotos' => [\Illuminate\Http\UploadedFile::fake()->image('a.jpg'), \Illuminate\Http\UploadedFile::fake()->image('b.jpg')]])->assertRedirect();
+        $e = \App\Models\Evento::sole();
+        $this->assertSame(2, $e->archivos()->where('etapa', 'fotos')->count());
+        $this->actingAs($admin)->get(route('eventos.show', $e))->assertSee('Registrar en la matriz de peligros');
+        $this->get(route('matrices.create', ['peligros', 'descripcion' => $e->descripcion, 'zona' => 'Bodega', 'evento_id' => $e->id]))->assertSee('Cables sueltos', false)->assertSee('name="evento_id"', false);
+        $this->post(route('matrices.store', 'peligros'), ['evento_id' => $e->id, 'proceso' => 'Logística', 'actividad' => 'Almacenamiento', 'clasificacion' => \App\Support\Gtc45::CLASIFICACION[0],
+            'descripcion' => $e->descripcion, 'zona' => 'Bodega', 'nd' => 2, 'ne' => 3, 'nc' => 25, 'expuestos' => 4])->assertSessionHasNoErrors();
+        $this->assertNotNull($e->fresh()->peligro_id);
+        $this->actingAs($op)->get(route('eventos.show', $e))->assertSee('Verificado y registrado');
+    }
+
     public function test_matrices_de_peligros_legal_plan_y_acciones(): void
     {
         [$empresa, $admin, $t] = $this->escenario("admin_sst");
@@ -476,6 +520,19 @@ class SstTest extends TestCase
         $this->actingAs($admin)->post(route('eventos.cerrar', $e))->assertSessionHas('error');
         $this->actingAs($admin)->put(route('matrices.update', ['acciones', $accion->id]), ['origen' => 'accidente', 'tipo' => 'correctiva',
             'descripcion' => $accion->descripcion, 'estado' => 'cerrada', 'cierre' => 'Se capacitó y se verificó en campo']);
+        // Sin la carpeta completa (10 etapas) no se cierra.
+        $this->actingAs($admin)->post(route('eventos.cerrar', $e))->assertSessionHas('error');
+        \Illuminate\Support\Facades\Storage::fake();
+        $pdf = fn ($n) => \Illuminate\Http\UploadedFile::fake()->create("$n.pdf", 20, 'application/pdf');
+        $this->actingAs($admin)->put(route('eventos.carpeta', $e), ['version_implicado' => 'Subí sin amarrar la escalera', 'eps_reportado_at' => today()->toDateString(),
+            'leccion' => 'Amarra siempre la escalera antes de subir', 'preventivos' => 'Inspección de escaleras mensual', 'arl_cierre_at' => today()->toDateString(),
+            'soportes' => ['furat_firmado' => [$pdf('furat')], 'incapacidad' => [$pdf('incapacidad')], 'fotos' => [\Illuminate\Http\UploadedFile::fake()->image('lugar.jpg')]]])->assertSessionHasNoErrors();
+        $this->assertSame([], $e->fresh()->carpetaFaltante());
+        $foto = $e->archivos()->where('etapa', 'fotos')->sole();
+        $this->actingAs($otro)->get(route('eventos.archivo', [$e, $foto]))->assertForbidden();
+        $this->actingAs($admin)->get(route('eventos.archivo', [$e, $foto]))->assertOk();
+        $this->actingAs($admin)->post(route('eventos.divulgar', $e));
+        $this->assertSame('Amarra siempre la escalera antes de subir', \App\Models\Mensaje::where('titulo', 'Lección aprendida')->sole()->texto);
         $this->actingAs($admin)->post(route('eventos.cerrar', $e))->assertSessionHas('ok');
         $this->assertSame('cerrado', $e->fresh()->estado);
         $this->assertSame(3, $e->fresh()->dias_incapacidad);

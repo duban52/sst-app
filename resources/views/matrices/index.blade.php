@@ -21,6 +21,10 @@
     </div>
 
     @include('partials.exportar', ['excel' => route('matrices.exportar', [$tipo, 'excel', 'anio' => $anio]), 'pdf' => route('matrices.exportar', [$tipo, 'pdf', 'anio' => $anio])])
+    @isset($def['extra'])
+        <p class="text-right text-sm font-medium">{{ $def['extra'][0] }}</p>
+        @include('partials.exportar', ['excel' => route($def['extra'][1], 'excel'), 'pdf' => route($def['extra'][1], 'pdf')])
+    @endisset
 
     <section class="card divide-y divide-gray-100 p-0">
         @forelse($filas as $f)

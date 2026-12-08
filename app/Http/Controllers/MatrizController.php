@@ -132,6 +132,7 @@ class MatrizController extends Controller
                 'select' => [Rule::in(array_map('strval', array_keys($c[2])))],
                 'number' => ['numeric', 'min:0', $n === 'anio' ? 'between:2000,2100' : 'max:999999999'],
                 'date' => ['date'],
+                'time' => ['date_format:H:i'],
                 'bool' => ['boolean'],
                 'trabajador' => [Rule::exists('trabajadores', 'id')->where('empresa_id', Tenant::id())],
                 'archivo' => ['file', 'mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx', 'max:10240'],
@@ -166,6 +167,7 @@ class MatrizController extends Controller
                 $fila->update([$n => $f->storeAs('matrices/'.Tenant::id().'/'.class_basename($fila), "{$fila->id}-{$n}.{$f->extension()}")]);
             }
         }
+        ($def['despues_guardar'] ?? fn () => null)($fila, $request);
         Bitacora::log(class_basename($fila).($fila->wasRecentlyCreated ? '_creado' : '_actualizado'), $fila);
 
         return $fila;

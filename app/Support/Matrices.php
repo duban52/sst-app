@@ -16,7 +16,8 @@ use App\Models\RequisitoLegal;
 class Matrices
 {
     public const TIPOS = ['peligros', 'legal', 'plan', 'acciones', 'brigada', 'comites', 'contratistas', 'vigilancia', 'psicosocial', 'auditorias', 'responsables', 'mantenimientos',
-        'plan_pesv', 'riesgos_viales', 'metas_pesv', 'pruebas_conductor', 'comparendos', 'operacion_vial'];
+        'plan_pesv', 'riesgos_viales', 'metas_pesv', 'pruebas_conductor', 'comparendos', 'operacion_vial',
+        'mensajes'];
 
     private const SN = ['Si' => 'Sí', 'No' => 'No'];
 
@@ -65,6 +66,12 @@ class Matrices
             'tarjeta' => fn ($p) => [$p->descripcion, "{$p->proceso} · {$p->actividad} · {$p->clasificacion}",
                 'Nivel '.$p->nivel()[0].' · NR '.$p->nr(), ['I' => 'red', 'II' => 'amber', 'III' => 'yellow', 'IV' => 'green'][$p->nivel()[0]]],
             // ponytail: el orden por NR se hace en memoria; una matriz de peligros rara vez pasa de unos cientos de filas.
+            // Un peligro reportado por un trabajador y verificado por SST queda enlazado a su reporte.
+            'despues_guardar' => function ($p, $request) {
+                if ($id = $request->integer('evento_id')) {
+                    \App\Models\Evento::where('tipo', 'condicion')->whereKey($id)->update(['peligro_id' => $p->id]);
+                }
+            },
             'consulta' => fn ($q) => $q->get()->sortByDesc(fn ($p) => $p->nr())->values(),
             'resumen' => fn ($filas) => collect(['I', 'II', 'III', 'IV'])->map(fn ($n) => ["Nivel $n", $filas->filter(fn ($p) => $p->nivel()[0] === $n)->count(),
                 Gtc45::nivelRiesgo(['I' => 600, 'II' => 150, 'III' => 40, 'IV' => 20][$n])[1]])->all(),
@@ -474,6 +481,41 @@ class Matrices
                 $m->alcanzada ? 'green' : ($m->resultado ? 'red' : 'gray')],
             'consulta' => fn ($q) => $q->orderBy('trimestre')->get(),
             'resumen' => fn ($x) => [['Metas', $x->count(), ''], ['Alcanzadas', $x->where('alcanzada', true)->count(), '']],
+        ];
+    }
+
+    private static function mensajes(): array
+    {
+        $m = \App\Models\Mensaje::class;
+
+        return [
+            'modelo' => $m, 'titulo' => 'Mensajes de autocuidado y pausas', 'singular' => 'mensaje', 'codigo' => 'FT-SST-MSJ',
+            'ayuda' => 'Tips que aparecen al terminar un preoperacional, un ATS o un permiso de alturas, y recordatorios a una hora fija (pausas activas o visuales). Cada entrega y su confirmación quedan como evidencia de divulgación, igual que una charla, un boletín o la cartelera.',
+            'campos' => [
+                'tipo' => ['Cuándo aparece', 'select', $m::TIPOS, true], 'titulo' => ['Título', 'text', null, true], 'texto' => ['Mensaje', 'textarea', null, true],
+                'politica' => ['Política o programa que refuerza', 'text'], 'momento' => ['Al terminar (si es un tip)', 'select', $m::MOMENTOS],
+                'hora' => ['Hora (si es un recordatorio)', 'time'], 'dias' => ['Días (si es un recordatorio)', 'select', $m::DIAS],
+                'grupo' => ['Para quién (si es un recordatorio)', 'select', $m::GRUPOS], 'activo' => ['Activo', 'bool'],
+            ],
+            'antes_guardar' => function ($x) use ($m) {
+                $faltan = $x->tipo === 'tip' ? ['momento' => $x->momento] : ['hora' => $x->hora, 'dias' => $x->dias];
+                foreach (array_filter($faltan, fn ($v) => ! $v) as $campo => $v) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([$campo => 'Este dato es obligatorio para '.mb_strtolower($m::TIPOS[$x->tipo]).'.']);
+                }
+                $x->grupo ??= 'todos';
+            },
+            'columnas' => [
+                'Título' => fn ($x) => $x->titulo, 'Mensaje' => fn ($x) => $x->texto, 'Política' => fn ($x) => $x->politica,
+                'Cuándo' => fn ($x) => $x->tipo === 'tip' ? 'Al terminar: '.$m::MOMENTOS[$x->momento] : $x->hora.' · '.$m::DIAS[$x->dias].' · '.$m::GRUPOS[$x->grupo],
+                'Activo' => fn ($x) => $x->activo ? 'Sí' : 'No', 'Entregas' => fn ($x) => $x->entregas()->count(),
+            ],
+            'tarjeta' => fn ($x) => [$x->titulo, $x->tipo === 'tip' ? 'Al terminar: '.$m::MOMENTOS[$x->momento] : $x->hora.' · '.$m::DIAS[$x->dias].' · '.$m::GRUPOS[$x->grupo],
+                $x->activo ? 'Activo' : 'Inactivo', $x->activo ? 'green' : 'gray'],
+            'consulta' => fn ($q) => $q->orderBy('tipo')->orderBy('momento')->orderBy('hora')->get(),
+            'resumen' => fn ($x) => [['Tips', $x->where('tipo', 'tip')->where('activo', true)->count(), 'activos'], ['Recordatorios', $x->where('tipo', 'pausa')->where('activo', true)->count(), 'activos'],
+                ['Entregas del mes', \App\Models\MensajeEntrega::where('entregado_at', '>=', now()->startOfMonth())->count(), ''],
+                ['Confirmadas del mes', \App\Models\MensajeEntrega::where('entregado_at', '>=', now()->startOfMonth())->whereNotNull('leido_at')->count(), '']],
+            'extra' => ['Entregas (evidencia de divulgación)', 'mensajes.entregas'],
         ];
     }
 
