@@ -43,6 +43,7 @@ class PlantillasBase
             'rendicion_cuentas' => ['Rendición de cuentas en SST', 'FT-SST-RDC-01', self::rendicionCuentas()],
             'insp_caidas' => ['Inspección de equipos de protección contra caídas', 'FT-SST-INS-01', self::inspCaidas()],
             'insp_emergencias' => ['Inspección de botiquín, extintor y camilla', 'FT-SST-INS-02', self::inspEmergencias()],
+            'insp_epp' => ['Inspección de elementos de protección personal', 'FT-SST-INS-03', self::inspEpp()],
             'desplazamiento' => ['Planificación de desplazamiento laboral', 'FT-PESV-DES-01', self::desplazamiento()],
             'insp_vias' => ['Inspección de vías internas y rutas frecuentes', 'FT-PESV-VIA-01', self::inspVias()],
         ];
@@ -58,6 +59,8 @@ class PlantillasBase
 
     private const SINONA = ['Si', 'No', 'No aplica'];
 
+    public const CATEGORIAS_FORMACION = ['SST', 'PESV (seguridad vial)'];
+
     public const PELIGROS = [
         '1. Caídas de personal a distinto nivel', '2. Caídas de personal al mismo nivel', '3. Caída de objetos por desplome',
         '4. Caída de objetos por manipulación', '5. Choques o golpes con o contra', '6. Cortes por herramientas u objetos',
@@ -65,6 +68,28 @@ class PlantillasBase
         '11. Caídas de alturas', '12. Ingreso a espacio confinado', '13. Sobreesfuerzos', '14. Posturas prolongadas o incómodas',
         '15. Manipulación manual de cargas', '16. Movimientos repetitivos', '17. Exposición o contacto con sustancias',
         '18. Exposición a gases, vapores, polvo', '19. Contacto con agentes biológicos',
+    ];
+
+    /** Listas compartidas por el ATS y el permiso de alturas: lo que se marca en uno pasa igual al otro. */
+    public const TIPOS_TRABAJO = [
+        'Instalación de acometida al cliente', 'Mantenimiento o reparación de red', 'Tendido o retiro de fibra o cable',
+        'Instalación o cambio de equipos en poste', 'Trabajo en torre', 'Trabajo en fachada, techo o cubierta', 'Otro',
+    ];
+
+    public const HERRAMIENTAS = [
+        'Destornillador de pala', 'Destornillador de estrella', 'Alicate', 'Cortafrío', 'Llaves', 'Martillo', 'Taladro',
+        'Cortadora de fibra', 'Pelacable de fibra / RG-6', 'Ponchadora RJ-45 / RG-6', 'Pesca o sonda', 'Power meter', 'VFL', 'OTDR', 'Multímetro',
+    ];
+
+    public const EPP_TAREA = [
+        'Casco dieléctrico', 'Barbuquejo', 'Gafas de seguridad', 'Guantes de nailon con capa de nitrilo', 'Guantes dieléctricos', 'Guantes de vaqueta',
+        'Botas de seguridad dieléctricas', 'Protector auditivo', 'Tapabocas o respirador', 'Chaleco reflectivo', 'Bloqueador solar',
+    ];
+
+    public const EQUIPOS_CAIDAS = [
+        'Arnés dieléctrico', 'Eslinga de posicionamiento', 'Eslinga con absorbedor', 'Conector de anclaje (tie off)', 'Mosquetones',
+        'Anclaje sobre torre', 'Anclaje sobre poste', 'Cuerdas elásticas', 'Descendedor', 'Línea de vida portátil (H)', 'Línea de vida portátil (V)',
+        'Línea de vida fija horizontal', 'Línea de vida fija vertical', 'Línea de vida autorretráctil', 'Frenos', 'Sistema de poleas',
     ];
 
     private static function checks(array $items): array
@@ -82,17 +107,38 @@ class PlantillasBase
 
     private static function salud(): array
     {
-        return ['titulo' => 'Condición del conductor', 'campos' => [[
-            'id' => 'apto_salud', 'tipo' => 'select', 'opciones' => self::SINO, 'fallas' => ['No'], 'critico' => true, 'memoria' => false,
-            'label' => '¿Estás en condiciones de salud y descanso para conducir (sin malestar, mareo, fiebre o sueño)?',
-        ]]];
+        $p = fn ($id, $label, $opciones, $extra = []) => ['id' => $id, 'label' => $label, 'tipo' => 'select', 'opciones' => $opciones, 'memoria' => false] + $extra;
+        $malo = ['fallas' => ['Si'], 'critico' => true];
+
+        return ['titulo' => 'Condición del conductor', 'ayuda' => 'Responde con sinceridad. Si hoy no estás bien para conducir, no salgas y avisa a tu jefe.', 'campos' => [
+            $p('apto_salud', '¿Estás en condiciones de salud para conducir (sin malestar, dolor, mareo, fiebre ni lesiones)?', self::SINO, ['fallas' => ['No'], 'critico' => true]),
+            $p('descanso', '¿Dormiste lo suficiente (al menos 6 horas) y te sientes descansado?', self::SINO, ['alertas' => ['No']]),
+            $p('concentracion', '¿Te sientes concentrado y alerta para conducir?', self::SINO, ['fallas' => ['No'], 'critico' => true]),
+            $p('medicamentos', '¿Tomaste hoy algún medicamento que cause sueño, mareo o afecte tus reflejos?', ['No', 'Si'], $malo),
+            $p('alcohol', '¿Consumiste bebidas alcohólicas en las últimas 12 horas o sientes sus efectos (guayabo)?', ['No', 'Si'], $malo),
+            $p('sustancias', '¿Consumiste sustancias psicoactivas (drogas)?', ['No', 'Si'], $malo),
+            $p('estado_animo', '¿Cómo está hoy tu estado emocional?', ['Tranquilo', 'Preocupado o estresado', 'Muy alterado (rabia, tristeza o angustia)'],
+                ['alertas' => ['Preocupado o estresado'], 'fallas' => ['Muy alterado (rabia, tristeza o angustia)'], 'critico' => true]),
+        ]];
     }
 
-    private static function observaciones(): array
+    /** Mantenimientos con su evidencia y la pregunta final del conductor. */
+    private static function cierrePreop(): array
     {
-        return ['titulo' => 'Observaciones', 'campos' => [
-            ['id' => 'observaciones', 'label' => 'Observaciones adicionales', 'tipo' => 'textarea'],
-        ]];
+        $hubo = ['mantenimiento', ['Preventivo', 'Correctivo']];
+
+        return [
+            ['titulo' => 'Mantenimiento', 'ayuda' => 'Si se le hizo mantenimiento, queda en la hoja de vida del vehículo.', 'campos' => [
+                ['id' => 'mantenimiento', 'label' => '¿Desde el último preoperacional se le hizo mantenimiento al vehículo?', 'tipo' => 'select', 'opciones' => ['No', 'Preventivo', 'Correctivo'], 'memoria' => false],
+                ['id' => 'mant_detalle', 'label' => '¿Qué se le hizo y en qué taller?', 'tipo' => 'textarea', 'requerido' => true, 'memoria' => false, 'si' => $hubo],
+                ['id' => 'mant_evidencia', 'label' => 'Evidencia: factura, diagnóstico o fotos', 'tipo' => 'archivo', 'requerido' => true, 'si' => $hubo],
+            ]],
+            ['titulo' => 'Para terminar', 'campos' => [
+                ['id' => 'condiciones_optimas', 'label' => '¿Considera que el vehículo está en condiciones óptimas para su operación?', 'tipo' => 'select',
+                    'opciones' => self::SINO, 'fallas' => ['No'], 'critico' => true, 'memoria' => false, 'ayuda' => 'Si responde No, explique por qué.'],
+                ['id' => 'observaciones', 'label' => 'Observaciones adicionales', 'tipo' => 'textarea'],
+            ]],
+        ];
     }
 
     public static function moto(): array
@@ -149,7 +195,7 @@ class PlantillasBase
                 ['rodilleras', 'Protección de rodillas y canillas'],
                 ['guantes', 'Guantes'],
             ])],
-            self::observaciones(),
+            ...self::cierrePreop(),
         ]];
     }
 
@@ -170,7 +216,7 @@ class PlantillasBase
                 ['equipo_prevencion', 'Equipo de prevención', ['ayuda' => 'Herramientas, extintor, botiquín, conos, tacos, linterna, repuesto, gato, cruceta y chaleco.']],
                 ['testigos', 'Luces de tablero y testigos', ['ayuda' => 'Antes de arrancar, todos los testigos apagados excepto el de parqueo.']],
             ])],
-            self::observaciones(),
+            ...self::cierrePreop(),
         ]];
     }
 
@@ -225,13 +271,99 @@ class PlantillasBase
                 ['conos', 'Conos o señales reflectivas'],
                 ['chaleco', 'Chaleco reflectivo'],
             ])],
-            self::observaciones(),
+            ...self::cierrePreop(),
         ]];
     }
 
+    /** Tipo de trabajo, igual en el ATS y en el permiso. */
+    private static function tipoTrabajo(): array
+    {
+        return [
+            ['id' => 'tipo_trabajo', 'label' => 'Tipo de trabajo', 'tipo' => 'select', 'opciones' => self::TIPOS_TRABAJO, 'memoria' => true],
+            ['id' => 'tipo_trabajo_otro', 'label' => '¿Cuál?', 'tipo' => 'text', 'requerido' => true, 'si' => ['tipo_trabajo', 'Otro']],
+        ];
+    }
+
+    /** Condición de los trabajadores el día de la tarea: salud, medicamentos, alcohol y sustancias psicoactivas. */
+    private static function condicionTrabajadores(): array
+    {
+        $no = fn ($id, $label) => ['id' => $id, 'label' => $label, 'tipo' => 'select', 'opciones' => self::SINO, 'fallas' => ['Si'], 'critico' => true, 'memoria' => false];
+
+        return [
+            $no('condicion_salud', '¿Algún trabajador presenta hoy una condición de salud que le impida hacer la tarea?'),
+            $no('medicamentos', '¿Algún trabajador toma medicamentos que causen sueño, vértigo o mareo?'),
+            $no('alcohol_drogas', '¿Algún trabajador está bajo efectos del alcohol o de sustancias psicoactivas, o consumió en las últimas 12 horas?'),
+            ['id' => 'alcoholimetria', 'label' => 'Prueba de alcoholimetría', 'tipo' => 'select', 'opciones' => ['No se aplicó', 'Negativa', 'Positiva'],
+                'fallas' => ['Positiva'], 'critico' => true, 'memoria' => false, 'requerido' => false],
+        ];
+    }
+
+    /** Estado de herramientas y equipos antes de usarlos; lo que esté malo no se usa. */
+    private static function verificacionEquipos(): array
+    {
+        $c = ['critico' => true, 'memoria' => false];
+
+        return ['titulo' => 'Verificación del estado de herramientas y equipos', 'ayuda' => 'Revise cada elemento antes de usarlo. Lo que esté en mal estado no se usa.',
+            'escala' => ['opciones' => ['Bueno', 'Malo', 'No aplica'], 'fallas' => ['Malo'], 'alertas' => []], 'campos' => self::checks([
+                ['ver_manuales', 'Herramientas manuales completas, sin fisuras ni mangos sueltos', $c],
+                ['ver_electricas', 'Herramientas eléctricas con aislamiento, clavija y cable sin daños', $c],
+                ['ver_medicion', 'Equipos de medición (power meter, OTDR, multímetro) funcionando', ['memoria' => false]],
+                ['ver_acceso', 'Escaleras o andamios sin deformaciones, con zapatas y seguros', $c],
+                ['ver_caidas', 'Arnés, eslingas, conectores y línea de vida sin cortes, costuras rotas ni corrosión', $c],
+                ['ver_epp', 'Elementos de protección personal completos y en buen estado', $c],
+            ])];
+    }
+
+    /** Sistemas de acceso y medidas colectivas contra caídas, iguales en el ATS y el permiso. */
+    private static function acceso(bool $requerido): array
+    {
+        $sinona = fn ($id, $label, $extra = []) => ['id' => $id, 'label' => $label, 'tipo' => 'select', 'opciones' => self::SINONA, 'memoria' => true, 'requerido' => $requerido] + $extra;
+
+        return [
+            'colectivas' => [
+                $sinona('delimitacion', 'Delimitación del área'),
+                $sinona('linea_advertencia', 'Línea de advertencia'),
+                $sinona('desniveles', 'Manejo de desniveles'),
+                $sinona('barandas', 'Barandas'),
+                $sinona('control_acceso', 'Control de acceso'),
+                $sinona('ayudante', 'Ayudante de seguridad'),
+                $sinona('huecos', 'Control en superficies con huecos o aberturas'),
+            ],
+            'acceso' => [
+                ['id' => 'escaleras', 'label' => 'Escaleras', 'tipo' => 'multi', 'opciones' => ['Escalera de extensión', 'Escalera de tijera', 'Escalera sencilla', 'Escalera fija']],
+                ['id' => 'andamios', 'label' => 'Andamios', 'tipo' => 'multi', 'opciones' => ['Andamio multidireccional', 'Andamio de sistema o tubular', 'Andamio colgante', 'Andamio suspendido']],
+                $sinona('andamio_ruedas', 'La base del andamio se encuentra sobre ruedas'),
+                $sinona('andamio_escaleras', 'La configuración del andamio cuenta con escaleras'),
+                ['id' => 'acceso_otro', 'label' => 'Otro sistema de acceso', 'tipo' => 'text', 'memoria' => true],
+                $sinona('autoestables', '¿Los sistemas de acceso son autoestables y autosoportables?', ['fallas' => ['No']]),
+            ],
+            'caidas' => [
+                $sinona('anclaje_por_trabajador', '¿Se cuenta con puntos de anclaje para cada trabajador?', ['fallas' => ['No'], 'critico' => true]),
+                $sinona('anclajes_certificados', '¿Los puntos de anclaje se encuentran certificados?', ['fallas' => ['No']]),
+                ['id' => 'equipos_caidas', 'label' => 'Sistemas de protección contra caídas y puntos de anclaje', 'tipo' => 'multi', 'opciones' => self::EQUIPOS_CAIDAS],
+                ['id' => 'equipos_caidas_otro', 'label' => 'Otro equipo', 'tipo' => 'text', 'memoria' => true],
+            ],
+        ];
+    }
+
+    private static function herramientasYEpp(): array
+    {
+        return [
+            ['id' => 'herramientas', 'label' => 'Herramientas y equipos a utilizar', 'tipo' => 'multi', 'opciones' => self::HERRAMIENTAS],
+            ['id' => 'herramientas_otras', 'label' => 'Otras herramientas', 'tipo' => 'text', 'memoria' => true],
+            ['id' => 'epp', 'label' => 'Elementos de protección personal', 'tipo' => 'multi', 'opciones' => self::EPP_TAREA],
+            ['id' => 'epp_otros', 'label' => 'Otros EPP', 'tipo' => 'text', 'memoria' => true],
+        ];
+    }
+
+    /**
+     * FT-SST-038. Casi todo se marca: tipo de trabajo, herramientas, EPP, accesos y medidas usan las mismas listas y
+     * los mismos campos del permiso de alturas, así que al crear uno desde el otro todo coincide.
+     */
     public static function ats(): array
     {
         $sn = fn ($id, $label, $extra = []) => ['id' => $id, 'label' => $label, 'tipo' => 'select', 'opciones' => self::SINO, 'requerido' => false] + $extra;
+        $acceso = self::acceso(false);
 
         return ['secciones' => [
             ['titulo' => 'Datos del trabajo', 'campos' => [
@@ -241,46 +373,29 @@ class PlantillasBase
                 ['id' => 'hora_fin', 'label' => 'Hora de finalización', 'tipo' => 'time'],
                 ['id' => 'area', 'label' => 'Área o proceso', 'tipo' => 'text', 'memoria' => true],
                 ['id' => 'ubicacion', 'label' => 'Ubicación y lugar del trabajo', 'tipo' => 'text', 'requerido' => true],
-                ['id' => 'descripcion', 'label' => 'Descripción de la tarea', 'tipo' => 'textarea', 'requerido' => true],
+                ...self::tipoTrabajo(),
+                ['id' => 'descripcion', 'label' => 'Descripción breve de la tarea', 'tipo' => 'textarea', 'requerido' => true],
                 ['id' => 'permisos', 'label' => 'Para este trabajo se requiere permiso de', 'tipo' => 'multi', 'opciones' => ['Trabajo en alturas', 'Espacio confinado', 'Trabajo en caliente', 'Energías peligrosas', 'Eléctrico', 'Otro']],
             ]],
             ['titulo' => 'Trabajadores ejecutores', 'campos' => [
                 ['id' => 'ejecutores', 'label' => 'Trabajadores que ejecutan la tarea', 'tipo' => 'trabajadores', 'rol_firma' => 'Ejecutor'],
             ]],
-            ['titulo' => 'Equipos y herramientas', 'campos' => [
-                ['id' => 'herr_manuales', 'label' => 'Manuales', 'tipo' => 'textarea', 'memoria' => true],
-                ['id' => 'herr_electricas', 'label' => 'Eléctricas', 'tipo' => 'textarea', 'memoria' => true],
-                ['id' => 'herr_mecanicas', 'label' => 'Mecánicas', 'tipo' => 'textarea', 'memoria' => true],
-                ['id' => 'herr_otras', 'label' => 'Otras', 'tipo' => 'textarea', 'memoria' => true],
-            ]],
-            ['titulo' => 'Análisis de la tarea en alturas', 'ayuda' => 'Deje en blanco si la tarea no es en alturas.', 'campos' => [
-                ['id' => 'altura_desde', 'label' => 'Altura desde (m)', 'tipo' => 'number'],
-                ['id' => 'altura_hasta', 'label' => 'Altura hasta (m)', 'tipo' => 'number'],
-                $sn('anclajes', '¿Se han establecido los puntos de anclaje?', ['fallas' => ['No']]),
-                ['id' => 'sistema_acceso', 'label' => '¿Cuál es el sistema de acceso al lugar de trabajo?', 'tipo' => 'text', 'memoria' => true],
-                $sn('calculo_caida', '¿Se han realizado los cálculos de la distancia de caída?', ['fallas' => ['No']]),
-                $sn('hoyos_alturas', '¿Existen hoyos o grietas debajo del área de trabajo?', ['alertas' => ['Si']]),
-                ['id' => 'prevencion_alturas', 'label' => 'Sistemas de prevención y protección requeridos', 'tipo' => 'textarea', 'memoria' => true],
-                ['id' => 'materiales_alturas', 'label' => 'Materiales y recursos a utilizar', 'tipo' => 'textarea', 'memoria' => true],
-                $sn('resbalar_alturas', '¿Hay peligro de resbalar o tropezar alrededor del área?', ['alertas' => ['Si']]),
-                ['id' => 'num_trabajadores', 'label' => '¿Cuántos trabajadores se requieren?', 'tipo' => 'number'],
+            ['titulo' => 'Condición de los trabajadores hoy', 'campos' => self::condicionTrabajadores()],
+            ['titulo' => 'Herramientas, equipos y EPP', 'campos' => self::herramientasYEpp()],
+            self::verificacionEquipos(),
+            ['titulo' => 'Condiciones del área de trabajo', 'campos' => [
+                $sn('hoyos', '¿Existen hoyos, grietas o superficies inestables en el área?', ['alertas' => ['Si']]),
+                $sn('resbalar', '¿Hay peligro de resbalar o tropezar alrededor del área?', ['alertas' => ['Si']]),
+                $sn('redes_energizadas', '¿Hay redes eléctricas energizadas cerca?', ['alertas' => ['Si']]),
+                $sn('transito', '¿Hay tránsito de vehículos o peatones en el área?', ['alertas' => ['Si']]),
+                $sn('clima', '¿Hay lluvia, tormenta eléctrica o viento fuerte?', ['alertas' => ['Si']]),
                 $sn('distancias', '¿Se cumplen las distancias de seguridad?', ['fallas' => ['No']]),
-                ['id' => 'distancia_m', 'label' => 'Distancia de seguridad (m)', 'tipo' => 'text'],
-                ['id' => 'otros_peligros_alturas', 'label' => 'Otros peligros en el lugar (chispas, electricidad, químicos, superficies, cargas…)', 'tipo' => 'textarea'],
+                ['id' => 'otros_peligros', 'label' => 'Otros peligros en el lugar', 'tipo' => 'text'],
             ]],
-            ['titulo' => 'Análisis de la tarea en piso', 'campos' => [
-                ['id' => 'peligros_piso', 'label' => '¿Qué tipo de peligros identifica en el área?', 'tipo' => 'textarea'],
-                ['id' => 'prevencion_piso', 'label' => 'Sistemas de prevención y protección requeridos', 'tipo' => 'textarea', 'memoria' => true],
-                ['id' => 'num_trabajadores_piso', 'label' => '¿Cuántos trabajadores se requieren?', 'tipo' => 'number'],
-                ['id' => 'materiales_piso', 'label' => 'Materiales y recursos a utilizar', 'tipo' => 'textarea', 'memoria' => true],
-                $sn('hoyos_piso', '¿Existen hoyos o grietas en el área de trabajo?', ['alertas' => ['Si']]),
-                $sn('resbalar_piso', '¿Hay peligro de resbalar o tropezar alrededor del área?', ['alertas' => ['Si']]),
-                $sn('distancias_piso', '¿Se cumplen las distancias de seguridad?', ['fallas' => ['No']]),
-                ['id' => 'otros_peligros_piso', 'label' => 'Otros peligros en el lugar', 'tipo' => 'textarea'],
-            ]],
-            ['titulo' => 'Elementos de protección requeridos', 'campos' => [
-                ['id' => 'epp', 'label' => 'Elementos de protección', 'tipo' => 'multi', 'opciones' => ['Arnés dieléctrico', 'Casco dieléctrico', 'Gafas de seguridad', 'Botas dieléctricas', 'Guantes de nitrilo', 'Eslinga de posicionamiento', 'Tie off', 'Línea de vida']],
-                ['id' => 'epp_otros', 'label' => 'Otros elementos', 'tipo' => 'text', 'memoria' => true],
+            ['titulo' => 'Trabajo en alturas', 'ayuda' => 'Solo si la tarea es en alturas; si no, déjelo en blanco.', 'campos' => [
+                ['id' => 'altura', 'label' => 'Altura aproximada del trabajo', 'tipo' => 'select', 'opciones' => ['De 2 a 4 m', 'De 4 a 10 m', 'De 10 a 20 m', 'Más de 20 m'], 'memoria' => true, 'requerido' => false],
+                $sn('calculo_caida', '¿Se han realizado los cálculos de la distancia de caída?', ['fallas' => ['No']]),
+                ...$acceso['caidas'], ...$acceso['acceso'], ...$acceso['colectivas'],
             ]],
             ['titulo' => 'Peligros y paso a paso', 'ayuda' => 'En cada paso escriba los números del catálogo de peligros.', 'campos' => [
                 ['id' => 'peligros', 'label' => 'Peligros identificados', 'tipo' => 'multi', 'opciones' => self::PELIGROS],
@@ -300,8 +415,8 @@ class PlantillasBase
 
     public static function alturas(): array
     {
-        $sinona = fn ($id, $label, $extra = []) => ['id' => $id, 'label' => $label, 'tipo' => 'select', 'opciones' => self::SINONA, 'memoria' => true] + $extra;
         $sino = fn ($id, $label, $falla, $extra = []) => ['id' => $id, 'label' => $label, 'tipo' => 'select', 'opciones' => self::SINO, 'fallas' => [$falla], 'critico' => true] + $extra;
+        $acceso = self::acceso(true);
 
         return ['secciones' => [
             ['titulo' => 'Vigencia del permiso', 'campos' => [
@@ -315,59 +430,28 @@ class PlantillasBase
                 ['id' => 'trabajadores', 'label' => 'Trabajadores autorizados', 'tipo' => 'trabajadores', 'rol_firma' => 'Trabajador autorizado', 'alturas' => true],
             ]],
             ['titulo' => 'Tipo de trabajo', 'campos' => [
-                ['id' => 'tipo_trabajo', 'label' => 'Tipo de trabajo en alturas a realizar', 'tipo' => 'text', 'memoria' => true, 'requerido' => true],
+                ...self::tipoTrabajo(),
                 ['id' => 'altura', 'label' => 'Altura aproximada del trabajo', 'tipo' => 'select', 'opciones' => ['De 2 a 4 m', 'De 4 a 10 m', 'De 10 a 20 m', 'Más de 20 m'], 'memoria' => true],
                 $sino('seguridad_social', '¿Se verificó que la seguridad social de los trabajadores está vigente?', 'No'),
             ]],
             ['titulo' => 'Aptitud de los trabajadores', 'campos' => [
                 $sino('examen_alturas', '¿Cuentan con examen médico ocupacional con énfasis en alturas?', 'No'),
                 $sino('aptitud_psicofisica', '¿El examen médico certifica la aptitud psicofísica?', 'No'),
-                $sino('condicion_salud', '¿Algún trabajador presenta hoy una condición de salud que le impida trabajar en alturas?', 'Si', ['memoria' => false]),
-                $sino('medicamentos', '¿Algún trabajador toma medicamentos que causen sueño, vértigo o mareo?', 'Si', ['memoria' => false]),
                 $sino('certificacion', '¿Cuentan con certificación de capacitación o competencia vigente en alturas?', 'No'),
+                ...self::condicionTrabajadores(),
                 ['id' => 'aptitud_otros', 'label' => 'Otros', 'tipo' => 'text'],
             ]],
             ['titulo' => 'Descripción y procedimiento', 'campos' => [
                 ['id' => 'procedimiento', 'label' => 'Descripción y procedimiento de la tarea', 'tipo' => 'textarea', 'requerido' => true, 'memoria' => true],
             ]],
-            ['titulo' => 'Medidas de prevención colectivas contra caídas', 'campos' => [
-                $sinona('delimitacion', 'Delimitación del área'),
-                $sinona('linea_advertencia', 'Línea de advertencia'),
-                $sinona('desniveles', 'Manejo de desniveles'),
-                $sinona('barandas', 'Barandas'),
-                $sinona('control_acceso', 'Control de acceso'),
-                $sinona('ayudante', 'Ayudante de seguridad'),
-                $sinona('huecos', 'Control en superficies con huecos o aberturas'),
-            ]],
-            ['titulo' => 'Sistemas de acceso', 'campos' => [
-                ['id' => 'escaleras', 'label' => 'Escaleras', 'tipo' => 'multi', 'opciones' => ['Escalera de extensión', 'Escalera de tijera', 'Escalera sencilla', 'Escalera fija']],
-                ['id' => 'andamios', 'label' => 'Andamios', 'tipo' => 'multi', 'opciones' => ['Andamio multidireccional', 'Andamio de sistema o tubular', 'Andamio colgante', 'Andamio suspendido']],
-                $sinona('andamio_ruedas', 'La base del andamio se encuentra sobre ruedas'),
-                $sinona('andamio_escaleras', 'La configuración del andamio cuenta con escaleras'),
-                ['id' => 'acceso_otro', 'label' => 'Otro sistema de acceso', 'tipo' => 'text', 'memoria' => true],
-                $sinona('autoestables', '¿Los sistemas de acceso son autoestables y autosoportables?', ['fallas' => ['No']]),
-            ]],
-            ['titulo' => 'Medidas de protección contra caídas', 'campos' => [
-                $sinona('anclaje_por_trabajador', '¿Se cuenta con puntos de anclaje para cada trabajador?', ['fallas' => ['No'], 'critico' => true]),
-                $sinona('anclajes_certificados', '¿Los puntos de anclaje se encuentran certificados?', ['fallas' => ['No']]),
-                ['id' => 'equipos_caidas', 'label' => 'Sistemas de protección contra caídas y puntos de anclaje', 'tipo' => 'multi', 'opciones' => [
-                    'Arnés dieléctrico', 'Eslinga de posicionamiento', 'Eslinga con absorbedor', 'Conector de anclaje (tie off)', 'Mosquetones',
-                    'Anclaje sobre torre', 'Cuerdas elásticas', 'Descendedor', 'Anclaje sobre poste', 'Línea de vida portátil (H)',
-                    'Línea de vida fija horizontal', 'Línea de vida fija vertical', 'Línea de vida autorretráctil', 'Línea de vida portátil (V)',
-                    'Frenos', 'Sistema de poleas',
-                ]],
-                ['id' => 'equipos_caidas_otro', 'label' => 'Otro equipo', 'tipo' => 'text', 'memoria' => true],
-            ]],
+            ['titulo' => 'Medidas de prevención colectivas contra caídas', 'campos' => $acceso['colectivas']],
+            ['titulo' => 'Sistemas de acceso', 'campos' => $acceso['acceso']],
+            ['titulo' => 'Medidas de protección contra caídas', 'campos' => $acceso['caidas']],
             ['titulo' => 'EPP, herramientas y equipos', 'campos' => [
-                ['id' => 'epp', 'label' => 'Elementos de protección personal', 'tipo' => 'multi', 'opciones' => ['Casco', 'Barbuquejo', 'Guante de nailon con capa de nitrilo', 'Botas de seguridad dieléctricas']],
-                ['id' => 'epp_otros', 'label' => 'Otros EPP', 'tipo' => 'text', 'memoria' => true],
-                ['id' => 'herramientas', 'label' => 'Herramientas y equipos a utilizar', 'tipo' => 'multi', 'opciones' => [
-                    'Destornillador de pala', 'Destornillador de estrella', 'Alicate', 'Cortadora de fibra', 'Taladro', 'Martillo',
-                    'Power meter', 'Cortafrío', 'VFL', 'OTDR', 'Pesca o sonda', 'Pelacable de fibra / RG-6', 'Ponchadora RJ-45 / RG-6',
-                ]],
-                ['id' => 'herramientas_otras', 'label' => 'Otras herramientas', 'tipo' => 'text', 'memoria' => true],
+                ...self::herramientasYEpp(),
                 ['id' => 'observaciones', 'label' => 'Observaciones', 'tipo' => 'textarea'],
             ]],
+            self::verificacionEquipos(),
             ['titulo' => 'Responsables', 'campos' => [
                 ['id' => 'autoriza', 'label' => 'Persona que autoriza el trabajo', 'tipo' => 'persona', 'requerido' => true],
                 ['id' => 'resp_emergencias', 'label' => 'Responsable de activar el plan de emergencias', 'tipo' => 'persona', 'requerido' => true],
@@ -415,7 +499,7 @@ class PlantillasBase
     /** Constancia de entrega de EPP con firma de quien recibe (Res. 2400 de 1979, art. 176-177; Decreto 1072, 2.2.4.6.24). */
     public static function epp(): array
     {
-        return ['flujo' => 'registro', 'secciones' => [
+        return ['flujo' => 'registro', 'crean' => ['admin_sst', 'supervisor', 'gestion_humana'], 'secciones' => [
             ['titulo' => 'Entrega', 'campos' => [
                 ['id' => 'trabajador', 'label' => 'Trabajador que recibe', 'tipo' => 'persona', 'rol_firma' => 'Recibe', 'requerido' => true, 'memoria' => false],
                 ['id' => 'fecha', 'label' => 'Fecha de entrega', 'tipo' => 'date', 'requerido' => true, 'hoy' => true],
@@ -439,12 +523,15 @@ class PlantillasBase
     /** Capacitación, inducción o reinducción con asistencia firmada (Decreto 1072, 2.2.4.6.11; Res. 0312, ítems 1.2.1 a 1.2.3). */
     public static function capacitacion(): array
     {
-        return ['flujo' => 'firmas', 'secciones' => [
+        return ['flujo' => 'firmas', 'crean' => ['gerencia', 'supervisor', 'admin_sst', 'gestion_humana'], 'secciones' => [
             ['titulo' => 'Actividad', 'campos' => [
+                ['id' => 'categoria', 'label' => 'Categoría', 'tipo' => 'select', 'requerido' => true, 'memoria' => false, 'opciones' => self::CATEGORIAS_FORMACION,
+                    'ayuda' => 'Las de seguridad vial cuentan para el paso 10 y los indicadores de formación del PESV.'],
+                ['id' => 'actividad_plan', 'label' => 'Actividad del plan anual que cumple', 'tipo' => 'actividad', 'memoria' => false,
+                    'ayuda' => 'Al firmar el facilitador, la actividad queda ejecutada en el plan de trabajo.'],
                 ['id' => 'tema', 'label' => 'Tema', 'tipo' => 'text', 'requerido' => true, 'memoria' => false],
                 ['id' => 'tipo', 'label' => 'Tipo', 'tipo' => 'select', 'requerido' => true, 'memoria' => false,
                     'opciones' => ['Inducción', 'Reinducción', 'Capacitación', 'Entrenamiento', 'Simulacro', 'Charla de seguridad']],
-                ['id' => 'seguridad_vial', 'label' => '¿Es formación en seguridad vial (PESV)?', 'tipo' => 'select', 'opciones' => self::SINO, 'memoria' => false],
                 ['id' => 'fecha', 'label' => 'Fecha', 'tipo' => 'date', 'requerido' => true, 'hoy' => true],
                 ['id' => 'duracion', 'label' => 'Duración (horas)', 'tipo' => 'number', 'requerido' => true, 'memoria' => false],
                 ['id' => 'lugar', 'label' => 'Lugar o modalidad', 'tipo' => 'text'],
@@ -453,7 +540,7 @@ class PlantillasBase
                 ['id' => 'programados', 'label' => 'Trabajadores programados', 'tipo' => 'number', 'requerido' => true, 'memoria' => false],
             ]],
             ['titulo' => 'Asistencia', 'campos' => [
-                ['id' => 'asistentes', 'label' => 'Asistentes (cada uno firma)', 'tipo' => 'trabajadores', 'rol_firma' => 'Asistente', 'memoria' => false],
+                ['id' => 'asistentes', 'label' => 'Trabajadores convocados (cada uno confirma su asistencia con su firma)', 'tipo' => 'trabajadores', 'rol_firma' => 'Asistente', 'memoria' => false],
                 ['id' => 'evaluacion', 'label' => '¿Se evaluó lo aprendido?', 'tipo' => 'select', 'opciones' => self::SINO, 'requerido' => true, 'memoria' => false],
                 ['id' => 'aprobados', 'label' => 'Asistentes que aprobaron la evaluación', 'tipo' => 'number', 'memoria' => false, 'si' => ['evaluacion', 'Si']],
             ]],
@@ -783,7 +870,7 @@ class PlantillasBase
     {
         $esc = ['opciones' => ['Cumple', 'No cumple', 'No aplica'], 'fallas' => ['No cumple'], 'alertas' => []];
 
-        return ['flujo' => 'registro', 'secciones' => [
+        return ['flujo' => 'registro', 'crean' => ['admin_sst', 'supervisor', 'gerencia'], 'secciones' => [
             ['titulo' => 'Lugar', 'campos' => [
                 ['id' => 'ubicacion', 'label' => 'Sede, área o vehículo', 'tipo' => 'text', 'requerido' => true, 'memoria' => true],
             ]],
@@ -808,6 +895,32 @@ class PlantillasBase
             ['titulo' => 'Responsable', 'campos' => [
                 ['id' => 'observaciones', 'label' => 'Observaciones', 'tipo' => 'textarea'],
                 ['id' => 'inspector', 'label' => 'Inspeccionado por', 'tipo' => 'persona', 'rol_firma' => 'Inspector', 'requerido' => true],
+            ]],
+        ]];
+    }
+
+    /** Inspección de los EPP en uso: la hace el mismo trabajador o su supervisor (Res. 2400 de 1979, art. 176). */
+    public static function inspEpp(): array
+    {
+        $esc = ['opciones' => ['Cumple', 'No cumple', 'No aplica'], 'fallas' => ['No cumple'], 'alertas' => []];
+
+        return ['flujo' => 'registro', 'secciones' => [
+            ['titulo' => 'Elementos', 'escala' => $esc, 'campos' => self::checks([
+                ['casco', 'Casco sin fisuras ni golpes, con suspensión y barbuquejo', self::C],
+                ['gafas', 'Gafas limpias, sin rayones que impidan ver'],
+                ['guantes', 'Guantes sin rotos, quemaduras ni desgaste'],
+                ['botas', 'Botas con suela, puntera y cordones en buen estado', self::C],
+                ['dielectricos', 'Elementos dieléctricos sin perforaciones ni humedad', self::C],
+                ['ropa', 'Ropa de trabajo y chaleco reflectivo en buen estado'],
+                ['auditiva', 'Protección auditiva completa y limpia'],
+                ['respiratoria', 'Tapabocas o respirador limpio y con filtros vigentes'],
+                ['almacenamiento', 'Los EPP se guardan limpios y en un lugar adecuado'],
+            ])],
+            ['titulo' => 'Resultado', 'campos' => [
+                ['id' => 'reponer', 'label' => 'Elementos que se deben reponer', 'tipo' => 'multi', 'memoria' => false, 'requerido' => false,
+                    'opciones' => ['Casco', 'Gafas', 'Guantes', 'Botas', 'Ropa o chaleco', 'Protector auditivo', 'Tapabocas o respirador']],
+                ['id' => 'observaciones', 'label' => 'Observaciones', 'tipo' => 'textarea'],
+                ['id' => 'inspector', 'label' => 'Inspeccionado por', 'tipo' => 'persona', 'rol_firma' => 'Inspector', 'requerido' => true, 'yo' => true],
             ]],
         ]];
     }

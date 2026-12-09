@@ -3,9 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Bitacora;
+use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 class PerfilController extends Controller
@@ -53,6 +54,43 @@ class PerfilController extends Controller
         abort_unless($yo?->firma_path && Storage::exists($yo->firma_path), 404);
 
         return response(Storage::get($yo->firma_path), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'private, no-store']);
+    }
+
+    /** Foto y datos personales que el usuario quiera agregar; el RH y el contacto de emergencia sirven a la brigada. */
+    public function datos(Request $request)
+    {
+        $datos = $request->validate([
+            'foto' => 'nullable|image|max:4096',
+            'quitar_foto' => 'boolean',
+            'telefono' => 'nullable|string|max:30',
+            'direccion' => 'nullable|string|max:200',
+            'fecha_nacimiento' => 'nullable|date|before:-14 years',
+            'rh' => ['nullable', Rule::in(['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'])],
+            'contacto_emergencia' => 'nullable|string|max:120',
+            'telefono_emergencia' => 'nullable|string|max:30',
+            'presentacion' => 'nullable|string|max:500',
+        ], [], ['rh' => 'grupo sanguíneo (RH)', 'fecha_nacimiento' => 'fecha de nacimiento']);
+        $user = $request->user();
+        unset($datos['foto'], $datos['quitar_foto']);
+        if ($request->boolean('quitar_foto') || $request->hasFile('foto')) {
+            $user->foto_path && Storage::delete($user->foto_path);
+            $datos['foto_path'] = $request->file('foto')?->store('fotos/'.($user->empresa_id ?? 'global'));
+        }
+        $user->forceFill($datos)->save();
+        if ($user->trabajador && ! empty($datos['telefono'])) {
+            $user->trabajador->update(['telefono' => $datos['telefono']]);
+        }
+        Bitacora::log('perfil_actualizado');
+
+        return back()->with('ok', 'Tus datos quedaron guardados.');
+    }
+
+    /** Foto de perfil: la ven los usuarios de la misma empresa. */
+    public function foto(Request $request, User $user)
+    {
+        abort_unless($user->foto_path && ($user->id === $request->user()->id || $user->empresa_id === $request->user()->empresa_id) && Storage::exists($user->foto_path), 404);
+
+        return Storage::response($user->foto_path, null, ['Cache-Control' => 'private, max-age=86400']);
     }
 
     public function dosFactores(Request $request)

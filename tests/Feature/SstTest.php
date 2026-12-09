@@ -2,20 +2,50 @@
 
 namespace Tests\Feature;
 
+use App\Models\Accion;
+use App\Models\Actividad;
+use App\Models\AplicacionPsicosocial;
+use App\Models\Auditoria;
+use App\Models\Autoevaluacion;
+use App\Models\Documento;
 use App\Models\Empresa;
+use App\Models\Evento;
+use App\Models\Formacion;
 use App\Models\Incapacidad;
+use App\Models\Indicador;
+use App\Models\Mantenimiento;
+use App\Models\Mensaje;
+use App\Models\MensajeEntrega;
+use App\Models\Peligro;
+use App\Models\Plantilla;
+use App\Models\Queja;
 use App\Models\Registro;
+use App\Models\RequisitoLegal;
 use App\Models\Trabajador;
 use App\Models\User;
 use App\Models\Vehiculo;
 use App\Notifications\CodigoAcceso;
+use App\Notifications\EventoReportado;
+use App\Notifications\RecordatorioPausa;
 use App\Notifications\RestablecerClave;
 use App\Notifications\VencimientosProximos;
+use App\Support\Estandares0312;
+use App\Support\Formato;
+use App\Support\Gtc45;
+use App\Support\Indicadores;
+use App\Support\Matrices;
+use App\Support\MatrizLegalBase;
+use App\Support\Pesv;
+use App\Support\PlantillasBase;
 use App\Support\Totp;
-use Illuminate\Http\Client\Factory as HttpFactory;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class SstTest extends TestCase
@@ -44,7 +74,7 @@ class SstTest extends TestCase
     private function preopMoto(Vehiculo $moto, array $cambios = []): array
     {
         $r = [];
-        foreach (\App\Support\Formato::campos(\App\Support\PlantillasBase::moto()) as $c) {
+        foreach (Formato::campos(PlantillasBase::moto()) as $c) {
             if (isset($c['opciones'])) {
                 $r[$c['id']] = $c['opciones'][0];
             }
@@ -98,13 +128,13 @@ class SstTest extends TestCase
         [, $user, $t] = $this->escenario('supervisor');
         $t->update(['alturas_certificado_vence' => now()->subDay()->toDateString()]);
         $r = [];
-        foreach (\App\Support\Formato::campos(\App\Support\PlantillasBase::alturas()) as $c) {
+        foreach (Formato::campos(PlantillasBase::alturas()) as $c) {
             $r[$c['id']] = match ($c['tipo']) {
-                'select' => $c['opciones'][0], 'multi' => [], 'date' => today()->toDateString(), 'time' => '08:00',
+                'select', 'check' => $c['opciones'][0], 'multi' => [], 'date' => today()->toDateString(), 'time' => '08:00',
                 'trabajadores' => [$t->id], 'persona' => $t->id, default => 'x',
             };
         }
-        $r['condicion_salud'] = $r['medicamentos'] = 'No';
+        $r['condicion_salud'] = $r['medicamentos'] = $r['alcohol_drogas'] = 'No';
         $this->actingAs($user)->post(route('registros.store', 'alturas'), ['r' => $r])
             ->assertSessionHasErrors('r.trabajadores');
 
@@ -138,7 +168,7 @@ class SstTest extends TestCase
             'nombre' => 'Nueva', 'nit' => '123', 'clase_riesgo' => 3, 'activo' => 1, 'admin_nombre' => 'Admin', 'admin_email' => 'a@x.test',
         ])->assertRedirect(route('empresas.index'));
         $empresa = Empresa::where('nit', '123')->firstOrFail();
-        $this->assertSame(count(\App\Support\PlantillasBase::todas()), $empresa->plantillas()->withoutGlobalScopes()->count());
+        $this->assertSame(count(PlantillasBase::todas()), $empresa->plantillas()->withoutGlobalScopes()->count());
         Notification::assertSentTo(User::where('email', 'a@x.test')->first(), RestablecerClave::class);
     }
 
@@ -191,7 +221,7 @@ class SstTest extends TestCase
         $i = Incapacidad::firstOrFail();
         $this->assertSame(6, $i->dias);
         $this->assertSame(3, $i->diasEntre(\Illuminate\Support\Carbon::parse('2026-12-01'), \Illuminate\Support\Carbon::parse('2026-12-31')));
-        $this->assertNotSame('J06.9', \Illuminate\Support\Facades\DB::table('incapacidades')->value('diagnostico')); // cifrado en la base
+        $this->assertNotSame('J06.9', DB::table('incapacidades')->value('diagnostico')); // cifrado en la base
         $this->actingAs($user)->get(route('ausentismo.index'))->assertForbidden();
     }
 
@@ -272,7 +302,7 @@ class SstTest extends TestCase
         $this->get(route('inicio'))->assertRedirect(route('seguridad.autenticador'));
         $this->get(route('seguridad.autenticador'))->assertOk()->assertSee('<svg', false);
         $secreto = session('totp_nuevo');
-        $this->post(route('seguridad.autenticador'), ['codigo' => '000000' === Totp::codigo($secreto, intdiv(now()->timestamp, 30)) ? '111111' : '000000'])->assertSessionHasErrors('codigo');
+        $this->post(route('seguridad.autenticador'), ['codigo' => Totp::codigo($secreto, intdiv(now()->timestamp, 30)) === '000000' ? '111111' : '000000'])->assertSessionHasErrors('codigo');
         $this->post(route('seguridad.autenticador'), ['codigo' => Totp::codigo($secreto, intdiv(now()->timestamp, 30))])->assertRedirect(route('inicio'));
         $this->assertTrue($user->fresh()->autenticadorActivo());
         $this->assertSame($secreto, $user->fresh()->totp_secret);
@@ -312,7 +342,7 @@ class SstTest extends TestCase
     {
         [$empresa, $user, $t] = $this->escenario('admin_sst');
         $this->actingAs($user)->post(route('plantillas.store'), ['nombre' => 'Inspección de herramientas'])->assertRedirect();
-        $p = \App\Models\Plantilla::where('clave', 'insp_inspeccion_de_herramientas')->firstOrFail();
+        $p = Plantilla::where('clave', 'insp_inspeccion_de_herramientas')->firstOrFail();
         $this->assertSame('registro', $p->definicion['flujo']);
 
         $this->actingAs($user)->post(route('registros.store', $p->clave), ['r' => ['ubicacion' => 'Bodega', 'item_1' => 'Cumple', 'inspector' => $t->id]])
@@ -340,63 +370,63 @@ class SstTest extends TestCase
 
     public function test_autoevaluacion_0312_califica_y_crea_plan_de_mejoramiento(): void
     {
-        [, $admin] = $this->escenario("admin_sst");
-        $this->actingAs($admin)->post(route("estandares.store"), ["anio" => now()->year, "trabajadores" => 8, "clase_riesgo" => 4])->assertRedirect();
-        $a = \App\Models\Autoevaluacion::firstOrFail();
+        [, $admin] = $this->escenario('admin_sst');
+        $this->actingAs($admin)->post(route('estandares.store'), ['anio' => now()->year, 'trabajadores' => 8, 'clase_riesgo' => 4])->assertRedirect();
+        $a = Autoevaluacion::firstOrFail();
         $this->assertSame(60, $a->estandares);
         $this->assertSame(60, $a->items()->count());
-        $this->actingAs($admin)->get(route("estandares.show", $a))->assertOk()->assertSee("Guardar avance");
+        $this->actingAs($admin)->get(route('estandares.show', $a))->assertOk()->assertSee('Guardar avance');
 
-        $c = collect(\App\Support\Estandares0312::ITEMS)->keys()->mapWithKeys(fn ($k) => [str_replace(".", "_", $k) => "cumple"])->all();
-        $c["1_1_1"] = "no_cumple";
-        $c["1_1_2"] = "no_aplica";
-        $this->actingAs($admin)->put(route("estandares.update", $a), ["c" => $c])->assertSessionHasErrors("j.1_1_2");
-        $this->actingAs($admin)->put(route("estandares.update", $a), ["c" => $c, "j" => ["1_1_2" => "No tiene responsabilidades asignables", "1_1_1" => "Sin designación firmada"]])->assertSessionHasNoErrors();
+        $c = collect(Estandares0312::ITEMS)->keys()->mapWithKeys(fn ($k) => [str_replace('.', '_', $k) => 'cumple'])->all();
+        $c['1_1_1'] = 'no_cumple';
+        $c['1_1_2'] = 'no_aplica';
+        $this->actingAs($admin)->put(route('estandares.update', $a), ['c' => $c])->assertSessionHasErrors('j.1_1_2');
+        $this->actingAs($admin)->put(route('estandares.update', $a), ['c' => $c, 'j' => ['1_1_2' => 'No tiene responsabilidades asignables', '1_1_1' => 'Sin designación firmada']])->assertSessionHasNoErrors();
         $this->assertEqualsWithDelta(99.5, $a->fresh()->puntaje, 0.001);
 
-        $this->actingAs($admin)->post(route("estandares.cerrar", $a))->assertRedirect();
-        $this->assertSame("cerrada", $a->fresh()->estado);
-        $accion = \App\Models\Accion::sole();
-        $this->assertStringContainsString("1.1.1", $accion->descripcion);
-        $this->actingAs($admin)->put(route("estandares.update", $a), ["c" => $c])->assertStatus(422);
-        foreach (["excel", "pdf"] as $f) {
-            $this->actingAs($admin)->get(route("estandares.exportar", [$a, $f]))->assertOk();
+        $this->actingAs($admin)->post(route('estandares.cerrar', $a))->assertRedirect();
+        $this->assertSame('cerrada', $a->fresh()->estado);
+        $accion = Accion::sole();
+        $this->assertStringContainsString('1.1.1', $accion->descripcion);
+        $this->actingAs($admin)->put(route('estandares.update', $a), ['c' => $c])->assertStatus(422);
+        foreach (['excel', 'pdf'] as $f) {
+            $this->actingAs($admin)->get(route('estandares.exportar', [$a, $f]))->assertOk();
         }
 
         // Empresa pequeña de riesgo bajo: 7 estándares.
-        $this->actingAs($admin)->post(route("estandares.store"), ["anio" => now()->year, "trabajadores" => 5, "clase_riesgo" => 1]);
-        $this->assertSame(7, \App\Models\Autoevaluacion::latest("id")->first()->items()->count());
+        $this->actingAs($admin)->post(route('estandares.store'), ['anio' => now()->year, 'trabajadores' => 5, 'clase_riesgo' => 1]);
+        $this->assertSame(7, Autoevaluacion::latest('id')->first()->items()->count());
     }
 
     public function test_documento_por_versiones_con_aprobacion_y_lectura_confirmada(): void
     {
-        \Illuminate\Support\Facades\Storage::fake();
-        [$empresa, $admin] = $this->escenario("admin_sst");
-        $op = User::create(["empresa_id" => $empresa->id, "name" => "Luis", "email" => "op@x.test", "rol" => "operativo", "password" => "Clave.12345"]);
-        $subir = fn () => $this->actingAs($admin)->post(route("documentos.store"), ["codigo" => "pr-sst-001", "nombre" => "Procedimiento de alturas", "tipo" => "procedimiento",
-            "requiere_lectura" => 1, "archivo" => \Illuminate\Http\UploadedFile::fake()->create("alturas.pdf", 50, "application/pdf")]);
+        Storage::fake();
+        [$empresa, $admin] = $this->escenario('admin_sst');
+        $op = User::create(['empresa_id' => $empresa->id, 'name' => 'Luis', 'email' => 'op@x.test', 'rol' => 'operativo', 'password' => 'Clave.12345']);
+        $subir = fn () => $this->actingAs($admin)->post(route('documentos.store'), ['codigo' => 'pr-sst-001', 'nombre' => 'Procedimiento de alturas', 'tipo' => 'procedimiento',
+            'requiere_lectura' => 1, 'archivo' => UploadedFile::fake()->create('alturas.pdf', 50, 'application/pdf')]);
 
         $subir()->assertRedirect();
-        $v1 = \App\Models\Documento::sole();
-        $this->assertSame(["PR-SST-001", 1, "borrador"], [$v1->codigo, $v1->version, $v1->estado]);
-        $this->actingAs($op)->get(route("documentos.show", $v1))->assertForbidden();
-        $this->actingAs($op)->post(route("documentos.aprobar", $v1))->assertForbidden();
-        $this->actingAs($admin)->post(route("documentos.aprobar", $v1));
-        $this->actingAs($op)->get(route("inicio"))->assertSee("por leer");
-        $this->actingAs($op)->post(route("documentos.leer", $v1))->assertRedirect();
-        $this->actingAs($op)->get(route("inicio"))->assertDontSee("por leer");
+        $v1 = Documento::sole();
+        $this->assertSame(['PR-SST-001', 1, 'borrador'], [$v1->codigo, $v1->version, $v1->estado]);
+        $this->actingAs($op)->get(route('documentos.show', $v1))->assertForbidden();
+        $this->actingAs($op)->post(route('documentos.aprobar', $v1))->assertForbidden();
+        $this->actingAs($admin)->post(route('documentos.aprobar', $v1));
+        $this->actingAs($op)->get(route('inicio'))->assertSee('por leer');
+        $this->actingAs($op)->post(route('documentos.leer', $v1))->assertRedirect();
+        $this->actingAs($op)->get(route('inicio'))->assertDontSee('por leer');
 
         $subir()->assertRedirect();
-        $v2 = \App\Models\Documento::where("version", 2)->sole();
-        $this->assertSame("vigente", $v1->fresh()->estado);
-        $this->actingAs($admin)->post(route("documentos.aprobar", $v2));
-        $this->assertSame("obsoleto", $v1->fresh()->estado);
-        $this->actingAs($op)->get(route("documentos.descargar", $v1))->assertForbidden();
-        $this->actingAs($op)->get(route("documentos.descargar", $v2))->assertOk();
-        $this->actingAs($op)->get(route("documentos.index"))->assertSee("Por leer");
-        foreach (["excel", "pdf"] as $f) {
-            $this->actingAs($admin)->get(route("documentos.exportar", $f))->assertOk();
-            $this->actingAs($admin)->get(route("documentos.lecturas", [$v1, $f]))->assertOk();
+        $v2 = Documento::where('version', 2)->sole();
+        $this->assertSame('vigente', $v1->fresh()->estado);
+        $this->actingAs($admin)->post(route('documentos.aprobar', $v2));
+        $this->assertSame('obsoleto', $v1->fresh()->estado);
+        $this->actingAs($op)->get(route('documentos.descargar', $v1))->assertForbidden();
+        $this->actingAs($op)->get(route('documentos.descargar', $v2))->assertOk();
+        $this->actingAs($op)->get(route('documentos.index'))->assertSee('Por leer');
+        foreach (['excel', 'pdf'] as $f) {
+            $this->actingAs($admin)->get(route('documentos.exportar', $f))->assertOk();
+            $this->actingAs($admin)->get(route('documentos.lecturas', [$v1, $f]))->assertOk();
         }
     }
 
@@ -405,7 +435,7 @@ class SstTest extends TestCase
         Notification::fake();
         [$empresa, $user, , $moto] = $this->escenario();
         $this->actingAs($user)->post(route('registros.store', 'preop_moto'), $this->preopMoto($moto))->assertRedirect();
-        $entrega = \App\Models\MensajeEntrega::sole();
+        $entrega = MensajeEntrega::sole();
         $this->assertSame('preop', $entrega->mensaje->momento);
         $this->get(route('inicio'))->assertSee($entrega->mensaje->titulo)->assertSee('Entendido');
         $this->post(route('mensajes.leido', $entrega))->assertRedirect();
@@ -413,11 +443,11 @@ class SstTest extends TestCase
         $this->get(route('inicio'))->assertDontSee('Entendido');
 
         // Lunes 10:00: pausa activa para el personal operativo, una sola vez al día.
-        $this->travelTo(\Carbon\Carbon::parse('2026-12-07 10:00'));
+        $this->travelTo(Carbon::parse('2026-12-07 10:00'));
         $this->artisan('sst:recordatorios')->assertSuccessful();
         $this->artisan('sst:recordatorios')->assertSuccessful();
-        $this->assertSame(1, \App\Models\MensajeEntrega::where('origen', 'programado')->where('user_id', $user->id)->count());
-        Notification::assertSentTo($user, \App\Notifications\RecordatorioPausa::class);
+        $this->assertSame(1, MensajeEntrega::where('origen', 'programado')->where('user_id', $user->id)->count());
+        Notification::assertSentTo($user, RecordatorioPausa::class);
         $this->get(route('inicio'))->assertSee('Pausa activa');
 
         $admin = User::create(['empresa_id' => $empresa->id, 'name' => 'SST', 'email' => 'sst@x.test', 'rol' => 'admin_sst', 'password' => 'Clave.12345']);
@@ -429,16 +459,16 @@ class SstTest extends TestCase
     public function test_trabajador_reporta_un_peligro_con_fotos_y_sst_lo_pasa_a_la_matriz(): void
     {
         Notification::fake();
-        \Illuminate\Support\Facades\Storage::fake();
+        Storage::fake();
         [$empresa, $op] = $this->escenario();
         $admin = User::create(['empresa_id' => $empresa->id, 'name' => 'SST', 'email' => 'sst@x.test', 'rol' => 'admin_sst', 'password' => 'Clave.12345']);
         $this->actingAs($op)->post(route('eventos.store'), ['tipo' => 'condicion', 'ocurrido_at' => now()->subHour()->format('Y-m-d\TH:i'), 'lugar' => 'Bodega',
-            'descripcion' => 'Cables sueltos en el piso del pasillo', 'fotos' => [\Illuminate\Http\UploadedFile::fake()->image('a.jpg'), \Illuminate\Http\UploadedFile::fake()->image('b.jpg')]])->assertRedirect();
-        $e = \App\Models\Evento::sole();
+            'descripcion' => 'Cables sueltos en el piso del pasillo', 'fotos' => [UploadedFile::fake()->image('a.jpg'), UploadedFile::fake()->image('b.jpg')]])->assertRedirect();
+        $e = Evento::sole();
         $this->assertSame(2, $e->archivos()->where('etapa', 'fotos')->count());
         $this->actingAs($admin)->get(route('eventos.show', $e))->assertSee('Registrar en la matriz de peligros');
         $this->get(route('matrices.create', ['peligros', 'descripcion' => $e->descripcion, 'zona' => 'Bodega', 'evento_id' => $e->id]))->assertSee('Cables sueltos', false)->assertSee('name="evento_id"', false);
-        $this->post(route('matrices.store', 'peligros'), ['evento_id' => $e->id, 'proceso' => 'Logística', 'actividad' => 'Almacenamiento', 'clasificacion' => \App\Support\Gtc45::CLASIFICACION[0],
+        $this->post(route('matrices.store', 'peligros'), ['evento_id' => $e->id, 'proceso' => 'Logística', 'actividad' => 'Almacenamiento', 'clasificacion' => Gtc45::CLASIFICACION[0],
             'descripcion' => $e->descripcion, 'zona' => 'Bodega', 'nd' => 2, 'ne' => 3, 'nc' => 25, 'expuestos' => 4])->assertSessionHasNoErrors();
         $this->assertNotNull($e->fresh()->peligro_id);
         $this->actingAs($op)->get(route('eventos.show', $e))->assertSee('Verificado y registrado');
@@ -460,52 +490,52 @@ class SstTest extends TestCase
         }
         $this->actingAs($op)->get(route('matrices.index', 'formacion'))->assertForbidden();
         $this->actingAs($op)->get(route('guias'))->assertOk()->assertSee('NTC 1461');
-        $this->assertTrue(\App\Models\RequisitoLegal::where('numero', '2365')->exists());
+        $this->assertTrue(RequisitoLegal::where('numero', '2365')->exists());
     }
 
     public function test_matrices_de_peligros_legal_plan_y_acciones(): void
     {
-        [$empresa, $admin, $t] = $this->escenario("admin_sst");
-        $this->assertSame(count(\App\Support\MatrizLegalBase::NORMAS), \App\Models\RequisitoLegal::count());
+        [$empresa, $admin, $t] = $this->escenario('admin_sst');
+        $this->assertSame(count(MatrizLegalBase::NORMAS), RequisitoLegal::count());
 
-        $this->actingAs($admin)->post(route("matrices.store", "peligros"), ["proceso" => "Instalaciones", "actividad" => "Tendido de fibra", "rutinaria" => 1,
-            "clasificacion" => "Condiciones de seguridad", "descripcion" => "Trabajo en alturas", "nd" => 6, "ne" => 3, "nc" => 100, "expuestos" => 4])->assertSessionHasNoErrors();
-        $p = \App\Models\Peligro::sole();
-        $this->assertSame([18, 1800, "I"], [$p->np(), $p->nr(), $p->nivel()[0]]);
+        $this->actingAs($admin)->post(route('matrices.store', 'peligros'), ['proceso' => 'Instalaciones', 'actividad' => 'Tendido de fibra', 'rutinaria' => 1,
+            'clasificacion' => 'Condiciones de seguridad', 'descripcion' => 'Trabajo en alturas', 'nd' => 6, 'ne' => 3, 'nc' => 100, 'expuestos' => 4])->assertSessionHasNoErrors();
+        $p = Peligro::sole();
+        $this->assertSame([18, 1800, 'I'], [$p->np(), $p->nr(), $p->nivel()[0]]);
         $this->assertTrue($p->rutinaria);
 
-        $this->actingAs($admin)->post(route("matrices.store", "plan"), ["anio" => now()->year, "actividad" => "Simulacro de evacuación", "ciclo" => "H",
-            "mes" => 1, "estado" => "ejecutada", "responsable_id" => $t->id])->assertSessionHasErrors("fecha_ejecucion");
-        $this->actingAs($admin)->post(route("matrices.store", "plan"), ["anio" => now()->year, "actividad" => "Simulacro de evacuación", "ciclo" => "H",
-            "mes" => 1, "estado" => "ejecutada", "fecha_ejecucion" => now()->toDateString(), "estandar" => "5.1.1"])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post(route('matrices.store', 'plan'), ['anio' => now()->year, 'actividad' => 'Simulacro de evacuación', 'ciclo' => 'H',
+            'mes' => 1, 'estado' => 'ejecutada', 'responsable_id' => $t->id])->assertSessionHasErrors('fecha_ejecucion');
+        $this->actingAs($admin)->post(route('matrices.store', 'plan'), ['anio' => now()->year, 'actividad' => 'Simulacro de evacuación', 'ciclo' => 'H',
+            'mes' => 1, 'estado' => 'ejecutada', 'fecha_ejecucion' => now()->toDateString(), 'estandar' => '5.1.1'])->assertSessionHasNoErrors();
 
-        $this->actingAs($admin)->post(route("matrices.store", "acciones"), ["origen" => "inspeccion", "tipo" => "correctiva", "descripcion" => "Cambiar extintor", "estado" => "abierta"]);
-        $acc = \App\Models\Accion::sole();
-        $this->actingAs($admin)->put(route("matrices.update", ["acciones", $acc->id]), ["origen" => "inspeccion", "tipo" => "correctiva", "descripcion" => "Cambiar extintor", "estado" => "cerrada"])
-            ->assertSessionHasErrors("cierre");
-        $this->actingAs($admin)->put(route("matrices.update", ["acciones", $acc->id]), ["origen" => "inspeccion", "tipo" => "correctiva", "descripcion" => "Cambiar extintor", "estado" => "cerrada", "cierre" => "Cambiado"]);
+        $this->actingAs($admin)->post(route('matrices.store', 'acciones'), ['origen' => 'inspeccion', 'tipo' => 'correctiva', 'descripcion' => 'Cambiar extintor', 'estado' => 'abierta']);
+        $acc = Accion::sole();
+        $this->actingAs($admin)->put(route('matrices.update', ['acciones', $acc->id]), ['origen' => 'inspeccion', 'tipo' => 'correctiva', 'descripcion' => 'Cambiar extintor', 'estado' => 'cerrada'])
+            ->assertSessionHasErrors('cierre');
+        $this->actingAs($admin)->put(route('matrices.update', ['acciones', $acc->id]), ['origen' => 'inspeccion', 'tipo' => 'correctiva', 'descripcion' => 'Cambiar extintor', 'estado' => 'cerrada', 'cierre' => 'Cambiado']);
         $this->assertNotNull($acc->fresh()->cerrada_at);
 
-        foreach (\App\Support\Matrices::TIPOS as $tipo) {
-            $this->actingAs($admin)->get(route("matrices.index", $tipo))->assertOk();
-            foreach (["excel", "pdf"] as $f) {
-                $this->actingAs($admin)->get(route("matrices.exportar", [$tipo, $f]))->assertOk();
+        foreach (Matrices::TIPOS as $tipo) {
+            $this->actingAs($admin)->get(route('matrices.index', $tipo))->assertOk();
+            foreach (['excel', 'pdf'] as $f) {
+                $this->actingAs($admin)->get(route('matrices.exportar', [$tipo, $f]))->assertOk();
             }
         }
-        $this->actingAs($admin)->get(route("sistema"))->assertOk()->assertSee("1 riesgos no aceptables");
+        $this->actingAs($admin)->get(route('sistema'))->assertOk()->assertSee('1 riesgos no aceptables');
     }
 
     public function test_gerencia_consulta_el_sistema_y_operativo_no(): void
     {
-        [$empresa, $op] = $this->escenario("operativo");
-        $ger = User::create(["empresa_id" => $empresa->id, "name" => "Gerente", "email" => "g@x.test", "rol" => "gerencia", "password" => "Clave.12345"]);
-        $this->actingAs($ger)->get(route("sistema"))->assertOk();
-        $this->actingAs($ger)->get(route("matrices.index", "peligros"))->assertOk()->assertDontSee("+ Peligro");
-        $this->actingAs($ger)->post(route("matrices.store", "peligros"), [])->assertForbidden();
-        $this->actingAs($op)->get(route("sistema"))->assertForbidden();
-        $this->actingAs($op)->get(route("matrices.index", "legal"))->assertForbidden();
-        foreach (["trabajadores", "vehiculos", "ausentismo"] as $l) {
-            foreach (["excel", "pdf"] as $f) {
+        [$empresa, $op] = $this->escenario('operativo');
+        $ger = User::create(['empresa_id' => $empresa->id, 'name' => 'Gerente', 'email' => 'g@x.test', 'rol' => 'gerencia', 'password' => 'Clave.12345']);
+        $this->actingAs($ger)->get(route('sistema'))->assertOk();
+        $this->actingAs($ger)->get(route('matrices.index', 'peligros'))->assertOk()->assertDontSee('+ Peligro');
+        $this->actingAs($ger)->post(route('matrices.store', 'peligros'), [])->assertForbidden();
+        $this->actingAs($op)->get(route('sistema'))->assertForbidden();
+        $this->actingAs($op)->get(route('matrices.index', 'legal'))->assertForbidden();
+        foreach (['trabajadores', 'vehiculos', 'ausentismo'] as $l) {
+            foreach (['excel', 'pdf'] as $f) {
                 $this->actingAs($ger)->get(route("exportar.$l", $f))->assertOk();
             }
         }
@@ -524,8 +554,8 @@ class SstTest extends TestCase
             'lugar' => 'Poste calle 10', 'descripcion' => 'Resbaló de la escalera'])->assertSessionHasErrors('trabajador_id');
         $this->actingAs($op)->post(route('eventos.store'), ['tipo' => 'accidente', 'ocurrido_at' => now()->subHour()->format('Y-m-d\TH:i'), 'trabajador_id' => $t->id,
             'lugar' => 'Poste calle 10', 'descripcion' => 'Resbaló de la escalera', 'lesion' => 'Esguince', 'parte_cuerpo' => 'Tobillo'])->assertRedirect();
-        $e = \App\Models\Evento::sole();
-        Notification::assertSentTo($admin, \App\Notifications\EventoReportado::class);
+        $e = Evento::sole();
+        Notification::assertSentTo($admin, EventoReportado::class);
         $this->actingAs($otro)->get(route('eventos.show', $e))->assertForbidden();
         $this->actingAs($op)->put(route('eventos.furat', $e), ['furat_radicado' => '1', 'furat_at' => today()->toDateString()])->assertForbidden();
 
@@ -535,23 +565,23 @@ class SstTest extends TestCase
         $this->actingAs($admin)->put(route('eventos.investigar', $e), $inv)->assertSessionHasErrors('equipo');
         $this->actingAs($admin)->put(route('eventos.investigar', $e), ['equipo' => [$t->id, $t2->id]] + $inv)->assertSessionHasNoErrors();
         $this->actingAs($admin)->post(route('eventos.accion', $e), ['descripcion' => 'Amarrar la escalera siempre', 'tipo' => 'correctiva', 'fecha_limite' => today()->addWeek()->toDateString()]);
-        $accion = \App\Models\Accion::sole();
+        $accion = Accion::sole();
         $this->actingAs($admin)->post(route('eventos.cerrar', $e))->assertSessionHas('error');
         $this->actingAs($admin)->put(route('matrices.update', ['acciones', $accion->id]), ['origen' => 'accidente', 'tipo' => 'correctiva',
             'descripcion' => $accion->descripcion, 'estado' => 'cerrada', 'cierre' => 'Se capacitó y se verificó en campo']);
         // Sin la carpeta completa (10 etapas) no se cierra.
         $this->actingAs($admin)->post(route('eventos.cerrar', $e))->assertSessionHas('error');
-        \Illuminate\Support\Facades\Storage::fake();
-        $pdf = fn ($n) => \Illuminate\Http\UploadedFile::fake()->create("$n.pdf", 20, 'application/pdf');
+        Storage::fake();
+        $pdf = fn ($n) => UploadedFile::fake()->create("$n.pdf", 20, 'application/pdf');
         $this->actingAs($admin)->put(route('eventos.carpeta', $e), ['version_implicado' => 'Subí sin amarrar la escalera', 'eps_reportado_at' => today()->toDateString(),
             'leccion' => 'Amarra siempre la escalera antes de subir', 'preventivos' => 'Inspección de escaleras mensual', 'arl_cierre_at' => today()->toDateString(),
-            'soportes' => ['furat_firmado' => [$pdf('furat')], 'incapacidad' => [$pdf('incapacidad')], 'fotos' => [\Illuminate\Http\UploadedFile::fake()->image('lugar.jpg')]]])->assertSessionHasNoErrors();
+            'soportes' => ['furat_firmado' => [$pdf('furat')], 'incapacidad' => [$pdf('incapacidad')], 'fotos' => [UploadedFile::fake()->image('lugar.jpg')]]])->assertSessionHasNoErrors();
         $this->assertSame([], $e->fresh()->carpetaFaltante());
         $foto = $e->archivos()->where('etapa', 'fotos')->sole();
         $this->actingAs($otro)->get(route('eventos.archivo', [$e, $foto]))->assertForbidden();
         $this->actingAs($admin)->get(route('eventos.archivo', [$e, $foto]))->assertOk();
         $this->actingAs($admin)->post(route('eventos.divulgar', $e));
-        $this->assertSame('Amarra siempre la escalera antes de subir', \App\Models\Mensaje::where('titulo', 'Lección aprendida')->sole()->texto);
+        $this->assertSame('Amarra siempre la escalera antes de subir', Mensaje::where('titulo', 'Lección aprendida')->sole()->texto);
         $this->actingAs($admin)->post(route('eventos.cerrar', $e))->assertSessionHas('ok');
         $this->assertSame('cerrado', $e->fresh()->estado);
         $this->assertSame(3, $e->fresh()->dias_incapacidad);
@@ -569,7 +599,7 @@ class SstTest extends TestCase
         $this->actingAs($gh)->post(route('examenes.store'), $datos)->assertSessionHasErrors('restricciones');
         $this->actingAs($gh)->post(route('examenes.store'), $datos + ['restricciones' => 'No levantar más de 15 kg'])->assertSessionHasNoErrors();
         $this->assertSame(today()->addYear()->toDateString(), $t->fresh()->examen_medico_vence->toDateString());
-        $this->assertStringNotContainsString('15 kg', \Illuminate\Support\Facades\DB::table('examenes')->value('restricciones'));
+        $this->assertStringNotContainsString('15 kg', DB::table('examenes')->value('restricciones'));
         $this->actingAs($gh)->get(route('examenes.index'))->assertOk()->assertSee('No levantar más de 15 kg');
         $this->actingAs($op)->get(route('examenes.index'))->assertForbidden();
         $this->actingAs($gh)->get(route('examenes.exportar', 'excel'))->assertOk();
@@ -586,9 +616,9 @@ class SstTest extends TestCase
             'representa' => 'trabajadores', 'principal' => 1, 'desde' => today()->toDateString()])->assertSessionHasNoErrors();
 
         $this->actingAs($op)->post(route('quejas.store'), ['involucrados' => 'Jefe de cuadrilla', 'descripcion' => 'Gritos frecuentes'])->assertRedirect();
-        $q = \App\Models\Queja::sole();
+        $q = Queja::sole();
         $this->assertSame($op->id, $q->user_id);
-        $this->assertStringNotContainsString('Gritos', \Illuminate\Support\Facades\DB::table('quejas')->value('descripcion'));
+        $this->assertStringNotContainsString('Gritos', DB::table('quejas')->value('descripcion'));
         $this->actingAs($admin)->get(route('quejas.index'))->assertForbidden();
         $this->actingAs($miembro)->get(route('quejas.index'))->assertOk()->assertSee('Gritos frecuentes');
         $this->actingAs($miembro)->put(route('quejas.update', $q), ['estado' => 'cerrada'])->assertSessionHasErrors('seguimiento');
@@ -598,22 +628,22 @@ class SstTest extends TestCase
 
     public function test_vigilancia_es_privada_y_psicosocial_calcula_la_proxima_aplicacion(): void
     {
-        \Illuminate\Support\Facades\Storage::fake();
+        Storage::fake();
         [$empresa, $admin, $t] = $this->escenario('admin_sst');
         $ger = User::create(['empresa_id' => $empresa->id, 'name' => 'Gerente', 'email' => 'g@x.test', 'rol' => 'gerencia', 'password' => 'Clave.12345']);
 
         $this->actingAs($admin)->post(route('matrices.store', 'vigilancia'), ['programa' => 'osteomuscular', 'trabajador_id' => $t->id, 'clasificacion' => 'confirmado',
             'diagnostico' => 'Síndrome de manguito rotador', 'ingreso' => today()->toDateString(), 'estado' => 'activo'])->assertSessionHasNoErrors();
-        $this->assertStringNotContainsString('manguito', \Illuminate\Support\Facades\DB::table('casos_vigilancia')->value('diagnostico'));
+        $this->assertStringNotContainsString('manguito', DB::table('casos_vigilancia')->value('diagnostico'));
         $this->actingAs($admin)->get(route('matrices.index', 'vigilancia'))->assertOk();
         $this->actingAs($ger)->get(route('matrices.index', 'vigilancia'))->assertForbidden();
         $this->actingAs($ger)->get(route('matrices.exportar', ['vigilancia', 'excel']))->assertForbidden();
 
         $base = ['fecha' => '2026-03-01', 'entidad' => 'ARL SURA', 'profesional' => 'Psicóloga especialista', 'poblacion' => 40, 'evaluados' => 36,
             'intra_a' => 'medio', 'intra_b' => 'bajo', 'extralaboral' => 'bajo', 'estres' => 'medio',
-            'informe_path' => \Illuminate\Http\UploadedFile::fake()->create('informe.pdf', 30, 'application/pdf')];
+            'informe_path' => UploadedFile::fake()->create('informe.pdf', 30, 'application/pdf')];
         $this->actingAs($admin)->post(route('matrices.store', 'psicosocial'), $base)->assertSessionHasNoErrors();
-        $a = \App\Models\AplicacionPsicosocial::sole();
+        $a = AplicacionPsicosocial::sole();
         $this->assertSame('2028-03-01', $a->proxima->toDateString());
         $this->assertNotNull($a->informe_path);
         $this->actingAs($ger)->get(route('matrices.archivo', ['psicosocial', $a->id, 'informe_path']))->assertOk();
@@ -622,12 +652,13 @@ class SstTest extends TestCase
         $this->assertNotNull($a->fresh()->informe_path);
         $this->actingAs($ger)->get(route('sistema'))->assertOk()->assertSee('Riesgo psicosocial')->assertDontSee('Vigilancia epidemiológica');
     }
+
     public function test_gerencia_ve_los_indicadores_0312_calculados_solos_y_la_revision(): void
     {
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-06-15 09:00'));
         [$empresa, $admin, $t] = $this->escenario('admin_sst');
         $ger = User::create(['empresa_id' => $empresa->id, 'name' => 'Gerente', 'email' => 'g@x.test', 'rol' => 'gerencia', 'password' => 'Clave.12345']);
-        $evento = new \App\Models\Evento(['tipo' => 'accidente', 'ocurrido_at' => '2026-05-10 10:00', 'trabajador_id' => $t->id, 'lugar' => 'Calle', 'descripcion' => 'Golpe', 'reportado_por' => $admin->id]);
+        $evento = new Evento(['tipo' => 'accidente', 'ocurrido_at' => '2026-05-10 10:00', 'trabajador_id' => $t->id, 'lugar' => 'Calle', 'descripcion' => 'Golpe', 'reportado_por' => $admin->id]);
         $evento->forceFill(['empresa_id' => $empresa->id])->save();
         foreach ([['accidente_trabajo', '2026-05-10', '2026-05-14'], ['enfermedad_general', '2026-05-20', '2026-05-21'], ['licencia_maternidad', '2026-05-01', '2026-05-31']] as [$origen, $desde, $hasta]) {
             (new Incapacidad(['trabajador_id' => $t->id, 'origen' => $origen, 'desde' => $desde, 'hasta' => $hasta, 'dias' => 1, 'registrado_por' => $admin->id]))
@@ -637,10 +668,10 @@ class SstTest extends TestCase
         $this->actingAs($ger)->get(route('inicio'))->assertOk()->assertSee('Indicadores del SG-SST');
         $this->actingAs($ger)->get(route('indicadores.index'))->assertOk()->assertSee('Frecuencia de accidentalidad');
         // Mayo ya cerró: quedó guardado. Junio (en curso) se calcula sin guardar.
-        $this->assertSame(5, \App\Models\Indicador::count());
-        $mayo = \App\Models\Indicador::where('mes', 5)->sole();
+        $this->assertSame(5, Indicador::count());
+        $mayo = Indicador::where('mes', 5)->sole();
         $this->assertSame([5, 1, 1, 5, 7, 26], [$mayo->mes, $mayo->trabajadores, $mayo->accidentes, $mayo->dias_perdidos, $mayo->dias_ausencia, $mayo->dias_programados]);
-        $v = \App\Support\Indicadores::valores(collect([5 => $mayo]));
+        $v = Indicadores::valores(collect([5 => $mayo]));
         $this->assertSame([100.0, 500.0, 0.0, 26.92], [$v['frecuencia'], $v['severidad'], $v['mortalidad'], $v['ausentismo']]);
 
         // El comando mensual guarda el mes anterior de cada empresa; recalcular toma datos registrados tarde.
@@ -657,12 +688,13 @@ class SstTest extends TestCase
         // Auditoría con hallazgo como acción, y revisión por la dirección que firma la gerencia.
         $this->actingAs($admin)->post(route('matrices.store', 'auditorias'), ['anio' => 2026, 'fecha' => '2026-06-01', 'auditor' => 'Auditor', 'alcance' => 'Res. 0312', 'copasst' => 1])
             ->assertSessionHasNoErrors();
-        $this->actingAs($admin)->get(route('matrices.edit', ['auditorias', \App\Models\Auditoria::sole()->id]))->assertSee('Registrar un hallazgo como acción');
+        $this->actingAs($admin)->get(route('matrices.edit', ['auditorias', Auditoria::sole()->id]))->assertSee('Registrar un hallazgo como acción');
         $this->actingAs($ger)->get(route('revision.index'))->assertOk()->assertSee('Auditoría interna')->assertSee('Registrar el acta');
         $this->actingAs($ger)->get(route('registros.create', 'revision_direccion'))->assertOk();
         $op = User::create(['empresa_id' => $empresa->id, 'name' => 'Op', 'email' => 'o@x.test', 'rol' => 'operativo', 'password' => 'Clave.12345']);
         $this->actingAs($op)->get(route('indicadores.index'))->assertForbidden();
     }
+
     public function test_requisitos_del_analisis_que_faltaban(): void
     {
         [$empresa, $admin, $t, $moto] = $this->escenario('admin_sst');
@@ -701,11 +733,11 @@ class SstTest extends TestCase
     public function test_pesv_nivel_pasos_indicadores_y_reporte_de_autogestion(): void
     {
         // Nivel según la tabla 1 de la Res. 40595: el más alto entre flota y conductores.
-        $this->assertNull(\App\Support\Pesv::nivel(2, 10, 1));
-        $this->assertSame('B', \App\Support\Pesv::nivel(2, 4, 3));
-        $this->assertSame('E', \App\Support\Pesv::nivel(2, 60, 10));
-        $this->assertSame('E', \App\Support\Pesv::nivel(1, 25, 5));
-        $this->assertSame('A', \App\Support\Pesv::nivel(2, 20, 120));
+        $this->assertNull(Pesv::nivel(2, 10, 1));
+        $this->assertSame('B', Pesv::nivel(2, 4, 3));
+        $this->assertSame('E', Pesv::nivel(2, 60, 10));
+        $this->assertSame('E', Pesv::nivel(1, 25, 5));
+        $this->assertSame('A', Pesv::nivel(2, 20, 120));
 
         $this->travelTo(now()->setDate(2026, 5, 20)->setTime(9, 0));
         [$empresa, $admin, $t, $moto] = $this->escenario('admin_sst');
@@ -721,7 +753,7 @@ class SstTest extends TestCase
         $evento = ['tipo' => 'accidente', 'ocurrido_at' => now()->subHour()->format('Y-m-d\TH:i'), 'trabajador_id' => $t->id, 'lugar' => 'Vía', 'descripcion' => 'Caída en moto', 'vial' => '1'];
         $this->actingAs($admin)->post(route('eventos.store'), $evento)->assertSessionHasErrors(['ambito', 'perdida']);
         $this->actingAs($admin)->post(route('eventos.store'), $evento + ['ambito' => 'laboral', 'perdida' => 'leve', 'vehiculo_id' => $moto->id])->assertSessionHasNoErrors();
-        $this->assertSame($moto->id, \App\Models\Evento::sole()->vehiculo_id);
+        $this->assertSame($moto->id, Evento::sole()->vehiculo_id);
 
         // Plan del PESV separado del plan del SG-SST, y la operación del mes.
         $plan = ['anio' => 2026, 'ciclo' => 'H', 'estandar' => '10', 'formacion' => '1'];
@@ -733,7 +765,7 @@ class SstTest extends TestCase
         $this->actingAs($admin)->post(route('matrices.store', 'operacion_vial'), $op)->assertSessionHasNoErrors();
         $this->actingAs($admin)->post(route('matrices.store', 'operacion_vial'), $op)->assertSessionHasErrors('mes');
 
-        $ind = collect(\App\Support\Pesv::indicadores(2026))->keyBy('nombre');
+        $ind = collect(Pesv::indicadores(2026))->keyBy('nombre');
         $this->assertSame(2000.0, $ind['Tasa de siniestros viales: Con heridos leves (hasta 30 días)']['trimestres'][2]);
         $this->assertNull($ind['Tasa de siniestros viales: Con heridos leves (hasta 30 días)']['trimestres'][3]);
         $this->assertSame(50.0, $ind['Cumplimiento del plan de formación en seguridad vial']['anio']);
@@ -742,7 +774,7 @@ class SstTest extends TestCase
 
         // Evaluación de los pasos: lo que no aplica se justifica.
         $this->actingAs($admin)->post(route('pesv.guardar'), ['anio' => 2026, 'pasos' => [3 => ['estado' => 'no_aplica']]])->assertSessionHasErrors('pasos.3.justificacion');
-        $pasos = collect(range(1, 24))->filter(fn ($n) => \App\Support\Pesv::aplica($n, null))->values()
+        $pasos = collect(range(1, 24))->filter(fn ($n) => Pesv::aplica($n, null))->values()
             ->mapWithKeys(fn ($n, $i) => [$n => ['estado' => $i < 9 ? 'cumple' : 'no_cumple']])->all();
         $this->actingAs($admin)->post(route('pesv.guardar'), ['anio' => 2026, 'pasos' => $pasos])->assertSessionHasNoErrors();
         $this->actingAs($gerente)->get(route('pesv.index'))->assertOk()->assertSee('50%')->assertSee('Designar al líder del PESV');
@@ -762,5 +794,134 @@ class SstTest extends TestCase
         foreach (['riesgos_viales', 'metas_pesv', 'comparendos', 'pruebas_conductor'] as $tipo) {
             $this->actingAs($admin)->get(route('matrices.create', $tipo))->assertOk();
         }
+    }
+
+    /** Respuestas válidas para un formato: primera opción y el trabajador dado en las personas. */
+    private function llenar(array $def, Trabajador $t): array
+    {
+        $r = [];
+        foreach (Formato::campos($def) as $c) {
+            $r[$c['id']] = match ($c['tipo']) {
+                'select', 'check' => $c['opciones'][0], 'multi' => [], 'date' => today()->toDateString(), 'time' => '08:00',
+                'trabajadores' => [$t->id], 'persona' => $t->id, 'pasos' => [['paso' => 'Subir', 'peligros' => '11', 'controles' => 'Arnés']],
+                'number' => 1, 'archivo', 'actividad' => null, default => 'x',
+            };
+        }
+        foreach (['condicion_salud', 'medicamentos', 'alcohol_drogas', 'posible_incidente', 'hoyos', 'resbalar', 'redes_energizadas', 'transito', 'clima'] as $k) {
+            $r[$k] = 'No';
+        }
+        $r['distancias'] = $r['seguro_proceder'] = 'Si';
+
+        return $r;
+    }
+
+    public function test_ats_desde_el_permiso_trae_datos_y_firmas_y_alcohol_bloquea(): void
+    {
+        Storage::fake();
+        [, $user, $t] = $this->escenario('supervisor');
+        $permiso = $this->llenar(PlantillasBase::alturas(), $t);
+        $permiso['herramientas'] = ['Taladro', 'OTDR'];
+        $this->actingAs($user)->post(route('registros.store', 'alturas'), ['r' => $permiso])->assertSessionHasNoErrors();
+        $p = Registro::firstOrFail();
+        $f = $p->firmas()->where('rol', 'Trabajador autorizado')->firstOrFail();
+        $this->actingAs($user)->post(route('registros.firmar', [$p, $f]), ['firma' => self::FIRMA])->assertSessionHasNoErrors();
+
+        // El ATS se arma con lo del permiso: las secciones completas quedan cerradas.
+        $this->actingAs($user)->get(route('registros.create', ['clave' => 'ats', 'desde' => $p->id]))
+            ->assertOk()->assertSee('Trajimos los datos del Permiso de trabajo seguro en alturas No. '.$p->id)->assertSee('✓ Completo');
+        $ats = $this->llenar(PlantillasBase::ats(), $t);
+        unset($ats['herramientas']);
+        $this->actingAs($user)->post(route('registros.store', 'ats'), ['r' => $ats + ['herramientas' => ['Taladro', 'OTDR']], 'desde' => $p->id])->assertSessionHasNoErrors();
+        $a = Registro::where('clave', 'ats')->firstOrFail();
+        $this->assertSame($p->id, $a->origen_id);
+        $this->assertSame(['Taladro', 'OTDR'], $a->valor('herramientas'));
+        // El trabajador ya firmó el permiso: su firma de ejecutor pasa al ATS; las demás quedan pendientes.
+        $ejecutor = $a->firmas()->where('rol', 'Ejecutor')->firstOrFail();
+        $this->assertNotNull($ejecutor->firmado_at);
+        $this->assertSame($f->id, $ejecutor->trasladada_de);
+        $this->actingAs($user)->get(route('registros.show', $a))->assertSee('Trasladada del');
+        $this->actingAs($user)->get(route('registros.show', $p))->assertSee('Con este se creó el');
+
+        // Alcohol o sustancias en el ATS: crítico, no se puede aprobar.
+        $this->actingAs($user)->post(route('registros.store', 'ats'), ['r' => ['alcohol_drogas' => 'Si', 'alcohol_drogas__obs' => 'Aliento alcohólico'] + $ats])->assertSessionHasNoErrors();
+        $this->assertSame('no_apto', Registro::where('clave', 'ats')->latest('id')->first()->resultado);
+    }
+
+    public function test_preoperacional_con_estado_del_conductor_y_mantenimiento_con_evidencia(): void
+    {
+        Storage::fake();
+        [, $user, , $moto] = $this->escenario();
+        $this->actingAs($user)->post(route('registros.store', 'preop_moto'), $this->preopMoto($moto, ['mantenimiento' => 'Correctivo']))
+            ->assertSessionHasErrors(['r.mant_detalle', 'r.mant_evidencia']);
+
+        $datos = $this->preopMoto($moto, ['mantenimiento' => 'Correctivo', 'mant_detalle' => 'Cambio de pastillas en Taller Uno',
+            'mant_evidencia' => [UploadedFile::fake()->image('factura.jpg')]]);
+        $this->actingAs($user)->post(route('registros.store', 'preop_moto'), $datos)->assertSessionHasNoErrors();
+        $r = Registro::firstOrFail();
+        $this->assertSame('factura.jpg', $r->valor('mant_evidencia')[0]['nombre']);
+        $this->actingAs($user)->get(route('registros.archivo', [$r, 'mant_evidencia', 0]))->assertOk();
+        $this->assertSame('correctivo', Mantenimiento::sole()->tipo);
+
+        // Consumo de alcohol o vehículo que no está en condiciones óptimas: no apto.
+        $this->actingAs($user)->post(route('registros.store', 'preop_moto'), ['kilometraje' => 1200] + $this->preopMoto($moto, ['alcohol' => 'Si', 'alcohol__obs' => 'Anoche']))->assertSessionHasNoErrors();
+        $this->assertSame('no_apto', Registro::latest('id')->first()->resultado);
+        $this->actingAs($user)->post(route('registros.store', 'preop_moto'), ['kilometraje' => 1300] + $this->preopMoto($moto, ['condiciones_optimas' => 'No']))
+            ->assertSessionHasErrors('r.condiciones_optimas__obs');
+    }
+
+    public function test_tecnico_recibe_epp_inspecciona_lo_suyo_y_confirma_capacitaciones(): void
+    {
+        [$empresa, $admin, $sst] = $this->escenario('admin_sst');
+        [$tecU, $tec] = $this->persona($empresa, 'operativo', '1');
+        foreach (['epp', 'capacitacion', 'insp_emergencias'] as $clave) {
+            $this->actingAs($tecU)->get(route('registros.create', $clave))->assertForbidden();
+        }
+        $this->actingAs($tecU)->get(route('registros.create', 'insp_epp'))->assertOk();
+        $this->actingAs($tecU)->get(route('registros.index', 'epp'))->assertSee('Mis EPP recibidos');
+        $this->actingAs($tecU)->get(route('inicio'))->assertSee('Mis capacitaciones')->assertDontSee('Entrega de EPP');
+
+        // SST programa una capacitación del PESV ligada al plan y convoca al técnico.
+        $this->actingAs($admin)->post(route('matrices.store', 'plan_pesv'), ['anio' => now()->year, 'ciclo' => 'H', 'estandar' => '10', 'formacion' => '1',
+            'actividad' => 'Manejo defensivo', 'mes' => now()->month, 'estado' => 'programada'])->assertSessionHasNoErrors();
+        $act = Actividad::sole();
+        $this->actingAs($admin)->get(route('registros.create', 'capacitacion'))->assertSee('PESV · Manejo defensivo');
+        $this->actingAs($admin)->post(route('registros.store', 'capacitacion'), ['r' => [
+            'categoria' => 'PESV (seguridad vial)', 'actividad_plan' => $act->id, 'tema' => 'Manejo defensivo', 'tipo' => 'Capacitación',
+            'fecha' => today()->toDateString(), 'duracion' => 2, 'programados' => 1, 'asistentes' => [$tec->id], 'evaluacion' => 'No', 'facilitador' => $sst->id,
+        ]])->assertSessionHasNoErrors();
+        $r = Registro::where('clave', 'capacitacion')->sole();
+        $this->assertSame('PESV · Manejo defensivo', $r->valor('actividad_plan__txt'));
+
+        // El técnico ve la convocatoria y confirma su asistencia con su firma: queda en su histórico de formación.
+        $this->actingAs($tecU)->get(route('inicio'))->assertSee('Confirmar asistencia');
+        $this->actingAs($tecU)->post(route('registros.firmar', [$r, $r->firmas()->where('rol', 'Asistente')->sole()]), ['firma' => self::FIRMA])->assertSessionHasNoErrors();
+        $this->assertSame(['capacitacion', 'PESV · Manejo defensivo', 2], [Formacion::sole()->tipo, Formacion::sole()->nombre, Formacion::sole()->horas]);
+        $this->assertSame('programada', $act->fresh()->estado);
+        $this->actingAs($admin)->post(route('registros.firmar', [$r, $r->firmas()->where('rol', 'Facilitador')->sole()]), ['firma' => self::FIRMA]);
+        $this->assertSame('ejecutada', $act->fresh()->estado);
+        $this->assertTrue($r->fresh()->esFormacionVial());
+        $this->actingAs($admin)->get(route('registros.index', ['capacitaciones', 'categoria' => 'SST']))->assertDontSee('No. '.$r->id.' ·');
+        $this->actingAs($tecU)->get(route('registros.index', 'capacitaciones'))->assertSee('Mis capacitaciones')->assertSee('No. '.$r->id);
+    }
+
+    public function test_perfil_con_foto_y_datos_y_fotos_del_accidente(): void
+    {
+        Storage::fake();
+        [$empresa, $user, $t] = $this->escenario();
+        $this->actingAs($user)->put(route('perfil.datos'), ['foto' => UploadedFile::fake()->image('yo.jpg'), 'rh' => 'O+',
+            'telefono' => '3001234567', 'contacto_emergencia' => 'Luz', 'telefono_emergencia' => '3110000000'])->assertSessionHasNoErrors();
+        $this->assertSame('O+', $user->fresh()->rh);
+        $this->assertSame('3001234567', $t->fresh()->telefono);
+        $this->actingAs($user)->get(route('perfil.foto', $user))->assertOk();
+        $this->actingAs($user)->get(route('inicio'))->assertSee('Mi cuenta')->assertSee('Menú');
+        [, $otro] = $this->escenario('operativo', '2');
+        $this->actingAs($otro)->get(route('perfil.foto', $user))->assertNotFound();
+
+        // Quien reportó el accidente puede sumar fotos mientras el caso esté abierto.
+        $this->actingAs($user)->post(route('eventos.store'), ['tipo' => 'accidente', 'ocurrido_at' => now()->subHour()->format('Y-m-d\TH:i'), 'trabajador_id' => $t->id,
+            'lugar' => 'Poste 12', 'descripcion' => 'Corte en la mano'])->assertSessionHasNoErrors();
+        $e = Evento::sole();
+        $this->actingAs($user)->post(route('eventos.fotos', $e), ['fotos' => [UploadedFile::fake()->image('mano.jpg')]])->assertSessionHasNoErrors();
+        $this->actingAs($user)->get(route('eventos.show', $e))->assertSee('Evidencia fotográfica')->assertSee('Foto 1 del reporte');
     }
 }

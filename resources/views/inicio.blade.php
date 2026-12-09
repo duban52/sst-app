@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('titulo', 'Inicio')
 @section('contenido')
-@php $u = auth()->user(); @endphp
+@php $u = auth()->user(); $entregaEpp = \App\Models\Plantilla::puede($u, 'epp'); $programa = \App\Models\Plantilla::puede($u, 'capacitacion'); @endphp
 <div class="space-y-5">
     <h1 class="text-xl font-bold">Hola, {{ \Illuminate\Support\Str::of($u->name)->explode(' ')->first() }}</h1>
 
@@ -22,14 +22,12 @@
             <a href="{{ route('registros.index', 'inspecciones') }}" class="card flex flex-col items-center gap-1 text-center">
                 <span class="text-3xl" aria-hidden="true">🔍</span><span class="text-sm font-semibold">Inspección</span>
             </a>
-            <a href="{{ route('registros.create', 'epp') }}" class="card flex flex-col items-center gap-1 text-center">
-                <span class="text-3xl" aria-hidden="true">🦺</span><span class="text-sm font-semibold">Entrega de EPP</span>
+            <a href="{{ $entregaEpp ? route('registros.create', 'epp') : route('registros.index', 'epp') }}" class="card flex flex-col items-center gap-1 text-center">
+                <span class="text-3xl" aria-hidden="true">🦺</span><span class="text-sm font-semibold">{{ $entregaEpp ? 'Entrega de EPP' : 'Mis EPP recibidos' }}</span>
             </a>
-            @if($u->esRol('supervisor', 'admin_sst'))
-                <a href="{{ route('registros.create', 'capacitacion') }}" class="card flex flex-col items-center gap-1 text-center">
-                    <span class="text-3xl" aria-hidden="true">🎓</span><span class="text-sm font-semibold">Capacitación</span>
-                </a>
-            @endif
+            <a href="{{ $programa ? route('registros.create', 'capacitacion') : route('registros.index', 'capacitaciones') }}" class="card flex flex-col items-center gap-1 text-center">
+                <span class="text-3xl" aria-hidden="true">🎓</span><span class="text-sm font-semibold">{{ $programa ? 'Capacitación' : 'Mis capacitaciones' }}</span>
+            </a>
             @if($u->esRol('admin_sst', 'gerencia'))
                 <a href="{{ route('sistema') }}" class="card flex flex-col items-center gap-1 text-center">
                     <span class="text-3xl" aria-hidden="true">📈</span><span class="text-sm font-semibold">Sistema de gestión</span>
@@ -45,6 +43,8 @@
         <div class="grid grid-cols-2 gap-2">
             <a href="{{ route('registros.index', 'permisos') }}" class="card flex flex-col items-center gap-1 text-center"><span class="text-3xl" aria-hidden="true">🗓️</span><span class="text-sm font-semibold">Permisos laborales</span></a>
             <a href="{{ route('ausentismo.index') }}" class="card flex flex-col items-center gap-1 text-center"><span class="text-3xl" aria-hidden="true">📊</span><span class="text-sm font-semibold">Ausentismo</span></a>
+            <a href="{{ route('registros.create', 'capacitacion') }}" class="card flex flex-col items-center gap-1 text-center"><span class="text-3xl" aria-hidden="true">🎓</span><span class="text-sm font-semibold">Capacitación</span></a>
+            <a href="{{ route('registros.create', 'epp') }}" class="card flex flex-col items-center gap-1 text-center"><span class="text-3xl" aria-hidden="true">🦺</span><span class="text-sm font-semibold">Entrega de EPP</span></a>
         </div>
     @endif
 
@@ -53,7 +53,8 @@
             <h2 class="mb-2 font-semibold">Tienes {{ $misFirmas->count() }} {{ $misFirmas->count() === 1 ? 'documento' : 'documentos' }} por firmar</h2>
             @foreach($misFirmas as $f)
                 <a href="{{ route('registros.show', $f->registro) }}" class="flex items-center justify-between border-t border-gray-100 py-2 text-sm">
-                    <span>{{ $f->registro->titulo() }} · {{ $f->rol }}</span><span class="text-marca-600">Firmar →</span>
+                    <span>{{ $f->registro->titulo() }}@if($f->rol === 'Asistente') · {{ $f->registro->valor('tema') }}@else · {{ $f->rol }}@endif</span>
+                    <span class="shrink-0 text-marca-600">{{ $f->rol === 'Asistente' ? 'Confirmar asistencia →' : 'Firmar →' }}</span>
                 </a>
             @endforeach
         </section>

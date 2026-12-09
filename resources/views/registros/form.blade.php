@@ -2,15 +2,20 @@
 @section('titulo', $plantilla->nombre)
 @section('contenido')
 @php $campos = collect(\App\Support\Formato::campos($def))->groupBy('seccion'); @endphp
-<form method="POST" action="{{ route('registros.store', $plantilla->clave) }}" x-data="gps" data-offline="{{ $plantilla->nombre }}" class="mx-auto max-w-2xl space-y-4">
+<form method="POST" action="{{ route('registros.store', $plantilla->clave) }}" enctype="multipart/form-data" x-data="gps" data-offline="{{ $plantilla->nombre }}" class="mx-auto max-w-2xl space-y-4">
     @csrf
     <input type="hidden" name="diligenciado_at" value="{{ old('diligenciado_at') }}">
     <input type="hidden" name="lat" data-lat><input type="hidden" name="lng" data-lng>
+    @if($origen)<input type="hidden" name="desde" value="{{ $origen->id }}">@endif
 
     <div>
         <p class="text-xs text-gray-500">{{ $plantilla->codigo }} · versión {{ $plantilla->version }}</p>
         <h1 class="text-xl font-bold">{{ $plantilla->nombre }}</h1>
-        @if($ultimo)
+        @if($origen)
+            <p class="mt-2 rounded-lg bg-marca-50 px-3 py-2 text-sm text-marca-700 ring-1 ring-marca-200">
+                Trajimos los datos del {{ $origen->titulo() }} No. {{ $origen->id }}. Las secciones completas quedan cerradas (toca para revisarlas);
+                solo llena lo que falta. Las firmas que ya se hicieron allí pasan a este formato al guardar.</p>
+        @elseif($ultimo)
             <p class="mt-1 text-sm text-gray-600">Precargamos lo del {{ $ultimo->created_at->translatedFormat('j \d\e F') }}. Solo cambia lo que sea distinto hoy.</p>
         @endif
     </div>
@@ -57,7 +62,19 @@
     @endif
 
     @foreach($def['secciones'] as $i => $sec)
-        <section class="card">
+        @php
+            // Viniendo de otro formato, la sección que ya quedó completa se muestra cerrada: solo se abre lo que falta.
+            $visibles = ($campos[$i] ?? collect())->reject(fn ($c) => !empty($c['calculado']) || isset($c['si']));
+            $completa = $origen && $visibles->isNotEmpty() && $visibles->every(fn ($c) => !in_array($valores[$c['id']] ?? null, [null, '', []], true));
+        @endphp
+        <section class="card" @if($completa) x-data="{ ver: false }" @endif>
+            @if($completa)
+                <button type="button" class="flex w-full items-center justify-between gap-2 text-left" @click="ver = !ver" :aria-expanded="ver">
+                    <span class="font-semibold">{{ $sec['titulo'] }}</span>
+                    <span class="shrink-0 text-sm text-green-700">✓ Completo · <span x-text="ver ? 'ocultar' : 'revisar'"></span></span>
+                </button>
+            @endif
+            <div @if($completa) x-show="ver" x-cloak class="mt-2" @endif>
             <div class="flex items-center justify-between gap-2 border-b border-gray-100 pb-2">
                 <h2 class="font-semibold">{{ $sec['titulo'] }}</h2>
                 @if(($campos[$i] ?? collect())->where('tipo', 'check')->isNotEmpty())
@@ -70,6 +87,7 @@
                 @foreach(($campos[$i] ?? collect())->reject(fn ($c) => !empty($c['calculado'])) as $c)
                     @include('partials.campo', ['c' => $c, 'v' => $valores[$c['id']] ?? null])
                 @endforeach
+            </div>
             </div>
         </section>
     @endforeach

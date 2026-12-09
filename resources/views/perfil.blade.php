@@ -3,11 +3,46 @@
 @section('contenido')
 <div class="mx-auto max-w-xl space-y-4">
     <h1 class="text-xl font-bold">Mi perfil</h1>
-    <div class="card text-sm">
-        <p class="font-semibold">{{ $user->name }}</p>
-        <p class="text-gray-600">{{ $user->email }} · {{ \App\Models\User::ROLES[$user->rol] }}</p>
-        @if($yo)<p class="text-gray-600">CC {{ $yo->cedula }} · {{ $yo->cargo }}</p>@endif
+    <div class="card flex items-center gap-4 text-sm">
+        @include('partials.avatar', ['usuario' => $user, 'tam' => 'h-20 w-20 shrink-0 text-2xl', 'fondo' => 'bg-marca-50 ring-1 ring-marca-600/30'])
+        <div class="min-w-0">
+            <p class="text-base font-semibold">{{ $user->name }}</p>
+            <p class="text-gray-600">{{ $user->email }} · {{ \App\Models\User::ROLES[$user->rol] }}</p>
+            @if($yo)<p class="text-gray-600">CC {{ $yo->cedula }} · {{ $yo->cargo }}</p>@endif
+            @if($user->presentacion)<p class="mt-1 text-gray-700">{{ $user->presentacion }}</p>@endif
+        </div>
     </div>
+
+    <section class="card space-y-3" x-data="{ abierto: {{ $errors->hasAny(['foto', 'telefono', 'direccion', 'fecha_nacimiento', 'rh', 'contacto_emergencia', 'telefono_emergencia', 'presentacion']) ? 'true' : 'false' }} }">
+        <button type="button" class="flex w-full items-center justify-between text-left" @click="abierto = !abierto" :aria-expanded="abierto">
+            <span><span class="block font-semibold">Mi foto y mis datos</span><span class="text-sm text-gray-600">Opcional. El RH y el contacto de emergencia ayudan a la brigada si te pasa algo.</span></span>
+            <span class="text-marca-600" x-text="abierto ? 'Cerrar' : 'Editar'"></span>
+        </button>
+        <form x-show="abierto" x-cloak method="POST" action="{{ route('perfil.datos') }}" enctype="multipart/form-data" class="grid gap-3 sm:grid-cols-2">@csrf @method('PUT')
+            <div class="sm:col-span-2">
+                <label class="etiqueta" for="foto">Foto de perfil</label>
+                <input id="foto" name="foto" type="file" accept="image/*" class="campo">
+                @if($user->foto_path)<label class="mt-1 flex items-center gap-2 text-sm"><input type="checkbox" name="quitar_foto" value="1" class="h-4 w-4 rounded"> Quitar la foto actual</label>@endif
+                @error('foto')<p class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
+            </div>
+            @include('partials.input', ['n' => 'telefono', 'l' => 'Teléfono celular', 'v' => $user->telefono ?? $yo?->telefono, 't' => 'tel'])
+            @include('partials.input', ['n' => 'fecha_nacimiento', 'l' => 'Fecha de nacimiento', 'v' => $user->fecha_nacimiento?->toDateString(), 't' => 'date'])
+            <div class="sm:col-span-2">@include('partials.input', ['n' => 'direccion', 'l' => 'Dirección de residencia', 'v' => $user->direccion])</div>
+            <div>
+                <label class="etiqueta" for="rh">Grupo sanguíneo (RH)</label>
+                <select id="rh" name="rh" class="campo"><option value="">—</option>
+                    @foreach(['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'] as $rh)<option @selected(old('rh', $user->rh) === $rh)>{{ $rh }}</option>@endforeach</select>
+            </div>
+            <div></div>
+            @include('partials.input', ['n' => 'contacto_emergencia', 'l' => 'Contacto de emergencia', 'v' => $user->contacto_emergencia])
+            @include('partials.input', ['n' => 'telefono_emergencia', 'l' => 'Teléfono del contacto', 'v' => $user->telefono_emergencia, 't' => 'tel'])
+            <div class="sm:col-span-2">
+                <label class="etiqueta" for="presentacion">Sobre mí</label>
+                <textarea id="presentacion" name="presentacion" rows="2" maxlength="500" class="campo" placeholder="Una frase sobre ti, tu experiencia o tus intereses">{{ old('presentacion', $user->presentacion) }}</textarea>
+            </div>
+            <button class="btn btn-primario sm:col-span-2">Guardar mis datos</button>
+        </form>
+    </section>
 
     @if($yo)
         <section class="card space-y-3">
@@ -23,6 +58,7 @@
         </section>
     @endif
 
+    <h2 id="seguridad" class="pt-2 text-lg font-bold">Contraseña y seguridad</h2>
     <section class="card">
         <h2 class="mb-1 font-semibold">App autenticadora</h2>
         <p class="mb-3 text-sm text-gray-600">

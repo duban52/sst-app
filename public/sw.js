@@ -29,7 +29,8 @@ self.addEventListener('fetch', (e) => {
             if (!url.pathname.startsWith('/nuevo/')) {
                 return SIN_PAGINA('Sin conexión', 'Esta acción necesita internet. Inténtala de nuevo cuando tengas señal.');
             }
-            const datos = [...(await copia.formData()).entries()].filter(([, v]) => typeof v === 'string');
+            // Los archivos (fotos y evidencias) también se guardan: IndexedDB admite File.
+            const datos = [...(await copia.formData()).entries()].filter(([, v]) => typeof v === 'string' || v.size > 0);
             await encolar({ url: req.url, datos, fecha: ahoraLocal(), estado: 'pendiente' });
             return Response.redirect('/?guardado=sin-conexion', 303);
         }));

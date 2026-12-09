@@ -1,15 +1,23 @@
 {{-- Fotos del reporte, verificación de peligros reportados y carpeta del accidente (10 etapas). --}}
 @php $arch = $e->archivos->groupBy('etapa'); @endphp
-@if(isset($arch['fotos']))
-    <section class="card space-y-2">
-        <h2 class="font-semibold">Registro fotográfico</h2>
+<section class="card space-y-2">
+    <h2 class="font-semibold">Evidencia fotográfica</h2>
+    @if(isset($arch['fotos']))
         <div class="grid grid-cols-3 gap-2">
             @foreach($arch['fotos'] as $f)
                 <a href="{{ route('eventos.archivo', [$e, $f]) }}" target="_blank"><img src="{{ route('eventos.archivo', [$e, $f]) }}" alt="Foto {{ $loop->iteration }} del reporte" class="aspect-square w-full rounded-lg object-cover ring-1 ring-gray-200" loading="lazy"></a>
             @endforeach
         </div>
-    </section>
-@endif
+    @else
+        <p class="text-sm text-gray-500">El reporte no tiene fotos.</p>
+    @endif
+    @if($e->estado !== 'cerrado')
+        <form method="POST" action="{{ route('eventos.fotos', $e) }}" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2">@csrf
+            <input name="fotos[]" type="file" accept="image/*" multiple required class="campo flex-1" aria-label="Agregar fotos">
+            <button class="btn btn-sec shrink-0">📷 Agregar fotos</button>
+        </form>
+    @endif
+</section>
 
 @if($e->tipo === 'condicion')
     <section class="card space-y-2 text-sm">

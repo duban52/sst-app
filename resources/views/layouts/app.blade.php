@@ -30,14 +30,28 @@
             <img src="/icono.svg" class="h-7 w-7 rounded bg-white p-0.5" alt="">
             <span class="truncate">{{ $empresaActual?->nombre ?? config('app.name') }}</span>
         </a>
-        <div class="ml-auto flex items-center gap-1" x-data="{ abierto: false }">
-            <button @click="abierto = !abierto" class="rounded-lg px-3 py-2 text-sm hover:bg-white/10" aria-label="Menú">
-                {{ \Illuminate\Support\Str::of($u->name)->explode(' ')->first() }} ▾
+        {{-- Menú de la aplicación y, aparte, la cuenta (perfil y sesión). --}}
+        <div class="ml-auto flex items-center gap-1" x-data="{ menu: false, cuenta: false }">
+            <button @click="menu = !menu; cuenta = false" class="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-white/10" :aria-expanded="menu" aria-controls="menu-app">
+                <span aria-hidden="true" class="text-lg leading-none">☰</span> Menú
             </button>
-            <nav x-show="abierto" x-cloak @click.outside="abierto = false"
+            <button @click="cuenta = !cuenta; menu = false" class="rounded-full p-0.5 ring-2 ring-white/40 hover:ring-white" :aria-expanded="cuenta" aria-controls="menu-cuenta" aria-label="Mi cuenta">
+                @include('partials.avatar', ['usuario' => $u, 'tam' => 'h-9 w-9 text-sm'])
+            </button>
+            <div id="menu-cuenta" x-show="cuenta" x-cloak @click.outside="cuenta = false"
+                 class="absolute right-4 top-14 w-64 rounded-xl bg-white p-2 text-gray-800 shadow-xl ring-1 ring-gray-200">
+                <div class="flex items-center gap-3 px-3 py-2">
+                    @include('partials.avatar', ['usuario' => $u, 'tam' => 'h-11 w-11 text-base', 'fondo' => 'bg-marca-50 ring-1 ring-marca-600/30'])
+                    <div class="min-w-0"><p class="truncate font-semibold">{{ $u->name }}</p><p class="text-xs text-gray-500">{{ \App\Models\User::ROLES[$u->rol] }}</p></div>
+                </div>
+                <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('perfil') }}">Mi perfil, foto y firma</a>
+                <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('perfil') }}#seguridad">Contraseña y seguridad</a>
+                <form method="POST" action="{{ route('logout') }}" data-salir>@csrf
+                    <button class="w-full rounded-lg px-3 py-2 text-left text-red-700 hover:bg-red-50">Cerrar sesión</button>
+                </form>
+            </div>
+            <nav id="menu-app" x-show="menu" x-cloak @click.outside="menu = false" aria-label="Menú de la aplicación"
                  class="absolute right-4 top-14 max-h-[calc(100dvh-9rem)] w-64 overflow-y-auto overscroll-contain rounded-xl bg-white p-2 text-gray-800 shadow-xl ring-1 ring-gray-200">
-                <p class="px-3 py-1 text-xs text-gray-500">{{ \App\Models\User::ROLES[$u->rol] }}</p>
-                <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('perfil') }}">Mi perfil y firma</a>
                 @if($u->esRol('admin_sst', 'gerencia', 'auditor'))
                     <a class="block rounded-lg px-3 py-2 font-semibold hover:bg-gray-100" href="{{ route('sistema') }}">Sistema de gestión</a>
                     <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('indicadores.index') }}">Indicadores</a>
@@ -56,10 +70,10 @@
                 @endif
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('quejas.create') }}">Queja de convivencia (confidencial)</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('documentos.index') }}">Documentos</a>
-                <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('registros.index', 'capacitaciones') }}">Capacitaciones</a>
+                <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('registros.index', 'capacitaciones') }}">{{ \App\Models\Plantilla::puede($u, 'capacitacion') ? 'Capacitaciones' : 'Mis capacitaciones' }}</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('registros.index', 'permisos') }}">Permisos laborales</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('registros.index', 'inspecciones') }}">Inspecciones</a>
-                <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('registros.index', 'epp') }}">Entregas de EPP</a>
+                <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('registros.index', 'epp') }}">{{ \App\Models\Plantilla::puede($u, 'epp') ? 'Entregas de EPP' : 'Mis EPP recibidos' }}</a>
                 @if($u->esRol('admin_sst', 'gestion_humana', 'gerencia', 'auditor'))
                     <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('ausentismo.index') }}">Ausentismo</a>
                 @endif
@@ -74,9 +88,6 @@
                 @if($u->rol === 'superadmin')
                     <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('empresas.index') }}">Empresas</a>
                 @endif
-                <form method="POST" action="{{ route('logout') }}" data-salir>@csrf
-                    <button class="w-full rounded-lg px-3 py-2 text-left text-red-700 hover:bg-red-50">Cerrar sesión</button>
-                </form>
             </nav>
         </div>
     </div>

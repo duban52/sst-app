@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use Illuminate\Validation\Rule;
+
 /**
  * Motor de formatos: interpreta la definición JSON de una plantilla.
  *
@@ -25,7 +27,11 @@ class Formato
         'trabajadores' => 'Trabajadores (firman)',
         'persona' => 'Responsable (firma)',
         'pasos' => 'Paso a paso (peligros y controles)',
+        'archivo' => 'Fotos o archivos de evidencia',
+        'actividad' => 'Actividad del plan anual de trabajo',
     ];
+
+    public const ARCHIVOS = 'jpg,jpeg,png,webp,heic,pdf';
 
     /** Campos que se recuerdan del último registro si la plantilla no dice lo contrario. */
     private const MEMORIA_POR_DEFECTO = ['check', 'multi', 'trabajadores', 'persona', 'pasos'];
@@ -63,12 +69,14 @@ class Formato
             if (! empty($c['calculado'])) {
                 continue;
             }
-            $base = $c['requerido'] ? ['required'] : ['nullable'];
+            // 'si' => [campo, valor o valores]: obligatorio solo cuando ese otro campo tiene ese valor.
+            $base = ! $c['requerido'] ? ['nullable']
+                : (isset($c['si']) ? ['required_if:r.'.$c['si'][0].','.implode(',', (array) $c['si'][1]), 'nullable'] : ['required']);
             $k = 'r.'.$c['id'];
             switch ($c['tipo']) {
                 case 'check':
                 case 'select':
-                    $r[$k] = [...$base, \Illuminate\Validation\Rule::in($c['opciones'] ?? [])];
+                    $r[$k] = [...$base, Rule::in($c['opciones'] ?? [])];
                     $r['r.'.$c['id'].'__obs'] = ['nullable', 'string', 'max:500'];
                     break;
                 case 'multi':
@@ -80,7 +88,12 @@ class Formato
                     $r[$k.'.*'] = ['integer'];
                     break;
                 case 'persona':
+                case 'actividad':
                     $r[$k] = [...$base, 'integer'];
+                    break;
+                case 'archivo':
+                    $r[$k] = [...$base, 'array', 'max:6'];
+                    $r[$k.'.*'] = ['file', 'mimes:'.self::ARCHIVOS, 'max:10240'];
                     break;
                 case 'number':
                     $r[$k] = [...$base, 'numeric', 'min:0', 'max:99999999'];
@@ -132,6 +145,10 @@ class Formato
             }
             if ($c['tipo'] === 'trabajadores' && is_array($v)) {
                 $v = array_values(array_unique(array_map('intval', $v)));
+            }
+            // Los archivos los guarda el controlador; lo oculto por una condición no se guarda.
+            if ($c['tipo'] === 'archivo' || (isset($c['si']) && ! in_array($entrada[$c['si'][0]] ?? null, (array) $c['si'][1], true))) {
+                $v = null;
             }
             $out[$id] = $v;
             if (! empty($entrada[$id.'__obs'])) {
@@ -218,6 +235,8 @@ class Formato
             $v === null || $v === '' || $v === [] => '',
             $c['tipo'] === 'trabajadores' => collect($v)->map(fn ($id) => $nombres[$id] ?? "#$id")->implode(', '),
             $c['tipo'] === 'persona' => $nombres[$v] ?? "#$v",
+            $c['tipo'] === 'archivo' => collect($v)->pluck('nombre')->implode(', '),
+            $c['tipo'] === 'actividad' => $resp[$c['id'].'__txt'] ?? "#$v",
             $c['tipo'] === 'pasos' => collect($v)->map(fn ($p, $i) => ($i + 1).'. '.($p['paso'] ?? '').' [peligros: '.($p['peligros'] ?? '').'] controles: '.($p['controles'] ?? ''))->implode("\n"),
             is_array($v) => implode(', ', $v),
             default => (string) $v,

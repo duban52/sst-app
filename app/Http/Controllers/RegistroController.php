@@ -2,15 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Actividad;
 use App\Models\Bitacora;
 use App\Models\Firma;
+use App\Models\Mantenimiento;
 use App\Models\Plantilla;
 use App\Models\Registro;
 use App\Models\Trabajador;
+use App\Models\User;
 use App\Models\Vehiculo;
+use App\Support\Capacitaciones;
 use App\Support\Exportar;
 use App\Support\Formato;
+use App\Support\Mensajes;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -52,12 +58,21 @@ class RegistroController extends Controller
             ->where('clave', 'like', self::CLAVES[$lista])
             ->when($request->query('estado'), fn ($q, $e) => $q->where('estado', $e))
             ->when($request->query('resultado'), fn ($q, $r) => $q->where('resultado', $r))
+            ->when($lista === 'capacitaciones' && $request->query('categoria'), fn ($q) => $q->where('respuestas->categoria', $request->query('categoria')))
             ->with(['user', 'vehiculo', 'firmas'])
             ->latest()->paginate(25)->withQueryString();
+        $formatos = Plantilla::where('clave', 'like', self::CLAVES[$lista])->orderBy('nombre')->get()->filter->puedeCrear($request->user())->values();
+
+        // Quien no entrega EPP ni programa capacitaciones solo ve lo suyo: lo que recibió y a lo que asistió.
+        $titulo = match (true) {
+            $lista === 'epp' && $formatos->isEmpty() => 'Mis EPP recibidos',
+            $lista === 'capacitaciones' && $formatos->isEmpty() => 'Mis capacitaciones',
+            default => self::LISTAS[$lista],
+        };
 
         return view('registros.index', [
-            'registros' => $registros, 'lista' => $lista, 'titulo' => self::LISTAS[$lista],
-            'formatos' => Plantilla::where('clave', 'like', self::CLAVES[$lista])->orderBy('nombre')->get(['clave', 'nombre']),
+            'registros' => $registros, 'lista' => $lista, 'titulo' => $titulo,
+            'formatos' => $formatos,
             'nombres' => in_array($lista, ['permisos', 'epp']) ? Trabajador::withTrashed()->pluck('nombre', 'id') : [],
         ]);
     }
@@ -79,6 +94,7 @@ class RegistroController extends Controller
     public function create(Request $request, string $clave)
     {
         $plantilla = Plantilla::deClave($clave);
+        $this->exigirPuedeCrear($request, $plantilla);
         $vehiculo = null;
         if ($plantilla->esPreoperacional()) {
             $vehiculo = Vehiculo::where('activo', true)->findOrFail($request->query('vehiculo'));
@@ -91,12 +107,14 @@ class RegistroController extends Controller
             ->latest('id')->first();
         $valores = Formato::memoria($plantilla->definicion, $ultimo?->respuestas);
 
-        // "Crear permiso de alturas desde este ATS": se reutiliza lo que coincide.
-        if ($desde = $request->query('desde')) {
-            $origen = Registro::visibles($request->user())->findOrFail($desde);
-            $mapa = ['ejecutores' => 'trabajadores', 'descripcion' => 'procedimiento'];
-            foreach ($origen->respuestas as $k => $v) {
-                $valores[$mapa[$k] ?? $k] = $v;
+        // Permiso de alturas desde un ATS, o ATS desde un permiso: se trae todo lo que coincide y solo queda abierto lo que falta.
+        $origen = null;
+        if ($request->query('desde')) {
+            $origen = $this->origen($request, $request->query('desde'), $clave);
+            abort_unless($origen, 404);
+            $valores = array_merge($valores, $this->traer($origen, $plantilla->definicion));
+            if ($clave === 'ats') {
+                $valores['permisos'] = array_values(array_unique([...(array) ($valores['permisos'] ?? []), 'Trabajo en alturas']));
             }
         }
 
@@ -120,12 +138,15 @@ class RegistroController extends Controller
             'ultimo' => $ultimo,
             'trabajadores' => Trabajador::where('activo', true)->orderBy('nombre')->get(),
             'yo' => $request->user()->trabajador,
+            'origen' => $origen,
+            'actividades' => $this->actividades($plantilla->definicion),
         ]);
     }
 
     public function store(Request $request, string $clave)
     {
         $plantilla = Plantilla::deClave($clave);
+        $this->exigirPuedeCrear($request, $plantilla);
         $def = $plantilla->definicion;
         $yo = $this->exigirTrabajador($request, $plantilla);
         $esPreop = $plantilla->esPreoperacional();
@@ -147,6 +168,13 @@ class RegistroController extends Controller
         if ($clave === 'permiso') {
             $resp = $this->calcularPermiso($resp);
         }
+        foreach (Formato::campos($def) as $c) {
+            if ($c['tipo'] === 'actividad' && ! empty($resp[$c['id']])) {
+                $a = $this->actividades($def)[$resp[$c['id']]] ?? throw ValidationException::withMessages(["r.{$c['id']}" => 'Elige una actividad programada del plan de este año.']);
+                $resp[$c['id'].'__txt'] = $a;
+            }
+        }
+        $origen = $request->filled('desde') ? $this->origen($request, $request->input('desde'), $clave) : null;
 
         $vehiculo = null;
         if ($esPreop) {
@@ -182,7 +210,7 @@ class RegistroController extends Controller
             }
         }
 
-        $registro = DB::transaction(function () use ($request, $plantilla, $def, $resp, $vehiculo, $alertas, $noApto, $esPreop, $yo) {
+        $registro = DB::transaction(function () use ($request, $plantilla, $def, $resp, $vehiculo, $alertas, $noApto, $esPreop, $yo, $origen) {
             $registro = Registro::create([
                 'plantilla_id' => $plantilla->id,
                 'clave' => $plantilla->clave,
@@ -197,7 +225,9 @@ class RegistroController extends Controller
                 'lat' => $request->input('lat'),
                 'lng' => $request->input('lng'),
                 'diligenciado_at' => $request->input('diligenciado_at'),
+                'origen_id' => $origen?->id,
             ]);
+            $this->guardarArchivos($request, $registro, $def);
 
             $firmantes = $esPreop
                 ? [['trabajador_id' => $yo->id, 'rol' => 'Conductor']]
@@ -210,7 +240,11 @@ class RegistroController extends Controller
 
             if ($vehiculo) {
                 $vehiculo->update(['kilometraje' => $resp['kilometraje']]);
+                $this->registrarMantenimiento($registro);
                 $this->guardarFirma($request, $registro->firmas()->first(), $registro);
+            }
+            if ($origen) {
+                $this->trasladarFirmas($request, $origen, $registro);
             }
             $registro->load('firmas')->actualizarEstado($request->user());
 
@@ -218,12 +252,14 @@ class RegistroController extends Controller
         });
 
         Bitacora::log('registro_creado', $registro, ['clave' => $registro->clave, 'resultado' => $registro->resultado]);
-        \App\Support\Mensajes::alTerminar($registro, $request->user());
+        Mensajes::alTerminar($registro, $request->user());
 
+        $trasladadas = $registro->firmas->whereNotNull('trasladada_de')->count();
         $msg = match (true) {
             $esPreop && $noApto => 'Preoperacional enviado: el vehículo quedó NO APTO. Tu supervisor fue notificado en el tablero.',
             $esPreop => 'Preoperacional enviado. ¡Buen viaje!',
             $clave === 'permiso' => 'Solicitud guardada. Fírmala y queda a la espera de la firma de tu jefe y de gestión humana.',
+            $trasladadas > 0 => "Registro guardado. Se trajeron {$trasladadas} firmas del ".$origen->titulo().'; faltan las demás.',
             default => 'Registro guardado. Ahora deben firmar los responsables.',
         };
 
@@ -233,7 +269,7 @@ class RegistroController extends Controller
     public function show(Request $request, Registro $registro)
     {
         $this->autorizarVer($request, $registro);
-        $registro->load(['firmas.trabajador', 'user', 'vehiculo', 'aprobador']);
+        $registro->load(['firmas.trabajador', 'user', 'vehiculo', 'aprobador', 'origen', 'derivados']);
 
         return view('registros.show', [
             'r' => $registro,
@@ -345,8 +381,9 @@ class RegistroController extends Controller
         $this->guardarFirma($request, $firma, $registro);
         $registro->load('firmas');
         $registro->actualizarEstado($request->user());
+        Capacitaciones::sincronizar($registro);
 
-        return back()->with('ok', "Firma de {$firma->nombre} registrada.");
+        return back()->with('ok', $firma->rol === 'Asistente' ? "Asistencia de {$firma->nombre} confirmada." : "Firma de {$firma->nombre} registrada.");
     }
 
     public function aprobar(Request $request, Registro $registro)
@@ -391,7 +428,105 @@ class RegistroController extends Controller
         return response(Storage::get($firma->imagen_path), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'private, max-age=86400']);
     }
 
+    /** Foto o archivo de evidencia adjunto a un campo del formato. */
+    public function archivo(Request $request, Registro $registro, string $campo, int $n)
+    {
+        $this->autorizarVer($request, $registro);
+        $a = $registro->respuestas[$campo][$n] ?? null;
+        abort_unless(is_array($a) && isset($a['path']) && Storage::exists($a['path']), 404);
+
+        return Storage::response($a['path'], $a['nombre'], ['Cache-Control' => 'private, max-age=86400']);
+    }
+
     // ---------------------------------------------------------------
+
+    private function exigirPuedeCrear(Request $request, Plantilla $plantilla): void
+    {
+        if ($plantilla->puedeCrear($request->user())) {
+            return;
+        }
+        abort(403, 'Este formato lo diligencian: '
+            .collect($plantilla->definicion['crean'])->map(fn ($r) => User::ROLES[$r] ?? $r)->implode(', ').'.');
+    }
+
+    /** ATS para un permiso de alturas y viceversa; solo uno visible, del otro tipo y no rechazado. */
+    private function origen(Request $request, $id, string $clave): ?Registro
+    {
+        $otro = ['ats' => 'alturas', 'alturas' => 'ats'][$clave] ?? null;
+
+        return $otro ? Registro::visibles($request->user())->where('clave', $otro)->where('estado', '!=', 'rechazado')->with('firmas')->find($id) : null;
+    }
+
+    /** Respuestas del origen que existen en el formato destino (mismos campos; ejecutores y trabajadores son la misma lista). */
+    private function traer(Registro $origen, array $def): array
+    {
+        $mapa = ['ejecutores' => 'trabajadores', 'trabajadores' => 'ejecutores', 'descripcion' => 'procedimiento', 'procedimiento' => 'descripcion'];
+        $destino = collect(Formato::campos($def))->keyBy('id');
+        $out = [];
+        foreach ($origen->respuestas as $k => $v) {
+            [$base, $sufijo] = str_ends_with($k, '__obs') ? [substr($k, 0, -5), '__obs'] : [$k, ''];
+            $id = $mapa[$base] ?? $base;
+            if (isset($destino[$id]) && $v !== null && $v !== '' && $v !== [] && empty($destino[$id]['hoy']) && empty($destino[$id]['ahora'])) {
+                $out[$id.$sufijo] = $v;
+            }
+        }
+
+        return $out;
+    }
+
+    /** Las firmas ya hechas en el origen por las mismas personas pasan al registro nuevo, marcadas como trasladadas. */
+    private function trasladarFirmas(Request $request, Registro $origen, Registro $registro): void
+    {
+        foreach ($registro->firmas()->get() as $f) {
+            $o = $origen->firmas->first(fn ($x) => $x->trabajador_id === $f->trabajador_id && $x->firmado_at && $x->imagen_path && Storage::exists($x->imagen_path));
+            if (! $o) {
+                continue;
+            }
+            $ruta = "firmas/{$registro->empresa_id}/{$registro->id}/{$f->id}.png";
+            Storage::copy($o->imagen_path, $ruta);
+            $f->update(['imagen_path' => $ruta, 'hash' => $registro->hashContenido(), 'firmado_at' => now(), 'trasladada_de' => $o->id,
+                'capturado_por' => $request->user()->id, 'ip' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 255)]);
+            Bitacora::log('firma_trasladada', $registro, ['firma_id' => $f->id, 'desde_firma' => $o->id, 'desde_registro' => $origen->id]);
+        }
+    }
+
+    private function guardarArchivos(Request $request, Registro $registro, array $def): void
+    {
+        $resp = $registro->respuestas;
+        foreach (Formato::campos($def) as $c) {
+            if ($c['tipo'] === 'archivo' && ($files = $request->file("r.{$c['id']}"))) {
+                $resp[$c['id']] = collect($files)->map(fn ($f) => ['nombre' => mb_substr($f->getClientOriginalName(), 0, 150),
+                    'path' => $f->store("registros/{$registro->empresa_id}/{$registro->id}")])->all();
+            }
+        }
+        if ($resp !== $registro->respuestas) {
+            $registro->update(['respuestas' => $resp]);
+        }
+    }
+
+    /** El mantenimiento reportado en el preoperacional queda en la hoja de vida del vehículo. */
+    private function registrarMantenimiento(Registro $r): void
+    {
+        if (! in_array($r->valor('mantenimiento'), ['Preventivo', 'Correctivo'], true)) {
+            return;
+        }
+        Mantenimiento::create([
+            'anio' => now()->year, 'vehiculo_id' => $r->vehiculo_id, 'fecha' => today(), 'tipo' => strtolower($r->valor('mantenimiento')),
+            'kilometraje' => $r->valor('kilometraje'), 'descripcion' => $r->valor('mant_detalle').' (reportado en el preoperacional No. '.$r->id.')',
+            'soporte_path' => $r->valor('mant_evidencia')[0]['path'] ?? null,
+        ]);
+    }
+
+    /** Actividades del plan anual (SG-SST y PESV) del año que aún no se ejecutan, para los campos 'actividad'. */
+    private function actividades(array $def): array
+    {
+        if (! collect(Formato::campos($def))->contains('tipo', 'actividad')) {
+            return [];
+        }
+
+        return Actividad::where('anio', now()->year)->where('estado', 'programada')->orderBy('mes')->get()
+            ->mapWithKeys(fn ($a) => [$a->id => ($a->sistema === 'pesv' ? 'PESV' : 'SST').' · '.$a->actividad])->all();
+    }
 
     private function autorizarVer(Request $request, Registro $registro): void
     {
@@ -421,6 +556,7 @@ class RegistroController extends Controller
             $encontrados = Trabajador::where('activo', true)->whereIn('id', $ids)->get();
             if ($encontrados->count() !== count($ids)) {
                 $errores['r.'.$c['id']] = 'Hay trabajadores que no existen o están inactivos.';
+
                 continue;
             }
             if (! empty($c['alturas'])) {
@@ -446,7 +582,7 @@ class RegistroController extends Controller
             throw ValidationException::withMessages($errores->all());
         }
         if ($porHoras) {
-            $min = \Illuminate\Support\Carbon::parse($r['hora_salida'])->diffInMinutes(\Illuminate\Support\Carbon::parse($r['hora_regreso']), false);
+            $min = Carbon::parse($r['hora_salida'])->diffInMinutes(Carbon::parse($r['hora_regreso']), false);
             if ($min <= 0) {
                 throw ValidationException::withMessages(['r.hora_regreso' => 'La hora de regreso debe ser posterior a la de salida.']);
             }
@@ -454,7 +590,7 @@ class RegistroController extends Controller
             $r['total_dias'] = null;
             $r['desde'] = $r['hasta'] = null;
         } else {
-            $dias = \Illuminate\Support\Carbon::parse($r['desde'])->diffInDays(\Illuminate\Support\Carbon::parse($r['hasta']), false);
+            $dias = Carbon::parse($r['desde'])->diffInDays(Carbon::parse($r['hasta']), false);
             if ($dias < 0) {
                 throw ValidationException::withMessages(['r.hasta' => 'La fecha final no puede ser anterior a la inicial.']);
             }

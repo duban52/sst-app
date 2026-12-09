@@ -54,9 +54,9 @@
             </div>
         </div>
         <div>
-            <label class="etiqueta" for="fotos">Fotos (hasta 6)</label>
+            <label class="etiqueta" for="fotos">📷 Evidencia fotográfica (hasta 6 fotos)</label>
             <input id="fotos" name="fotos[]" type="file" accept="image/*" multiple class="campo">
-            <p class="mt-1 text-xs text-gray-500">Toma fotos del lugar o de la condición. Ayudan a SST a verificar el reporte.</p>
+            <p class="mt-1 text-xs text-gray-500">Toma fotos del lugar, de la lesión o de la condición. Después del envío también puedes agregar más desde el reporte.</p>
             @error('fotos.*')<p class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
         </div>
         <div><label class="etiqueta" for="testigos">Testigos</label><textarea id="testigos" name="testigos" rows="2" class="campo">{{ old('testigos') }}</textarea></div>

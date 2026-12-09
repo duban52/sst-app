@@ -51,6 +51,23 @@ class Registro extends Model
         return $this->hasMany(Firma::class);
     }
 
+    /** ATS o permiso del que salió este registro. */
+    public function origen()
+    {
+        return $this->belongsTo(Registro::class, 'origen_id');
+    }
+
+    public function derivados()
+    {
+        return $this->hasMany(Registro::class, 'origen_id');
+    }
+
+    /** Capacitación de seguridad vial: cuenta para el PESV (paso 10 e indicadores 11 y 12). */
+    public function esFormacionVial(): bool
+    {
+        return str_starts_with($this->respuestas['categoria'] ?? '', 'PESV') || ($this->respuestas['seguridad_vial'] ?? null) === 'Si';
+    }
+
     public function aprobador()
     {
         return $this->belongsTo(User::class, 'aprobado_por');

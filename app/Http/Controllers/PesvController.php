@@ -92,7 +92,7 @@ class PesvController extends Controller
         $riesgos = RiesgoVial::where('anio', $anio)->get();
         $contratistas = Contratista::where('estado', 'activo')->orderBy('nombre')->get();
         $capacitados = Registro::where('clave', 'capacitacion')->whereYear('created_at', $anio)->get(['respuestas'])
-            ->filter(fn ($r) => ($r->respuestas['seguridad_vial'] ?? null) === 'Si')->flatMap(fn ($r) => (array) ($r->respuestas['asistentes'] ?? []))->countBy();
+            ->filter(fn ($r) => $r->esFormacionVial())->flatMap(fn ($r) => (array) ($r->respuestas['asistentes'] ?? []))->countBy();
         // Actor vial de cada colaborador según la última encuesta sociodemográfica (medio de transporte al trabajo).
         $actores = ['Moto' => 'Motociclistas', 'Carro' => 'Conductores de carro', 'Bicicleta' => 'Ciclistas', 'Transporte público' => 'Pasajeros', 'A pie' => 'Peatones'];
         $transporte = Registro::where('clave', 'sociodemografica')->latest()->get(['respuestas'])->unique(fn ($r) => $r->respuestas['trabajador'] ?? null)

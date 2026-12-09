@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Notifications\RestablecerClave;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -23,7 +24,7 @@ class User extends Authenticatable
         'auditor' => 'Consulta / auditor',
     ];
 
-    protected $attributes = ['activo' => true, 'rol' => 'operativo', 'dos_factores' => false, 'debe_cambiar_clave' => false];
+    protected $attributes = ['activo' => true, 'rol' => 'operativo', 'dos_factores' => false, 'debe_cambiar_clave' => false, 'foto_path' => null];
 
     protected $fillable = ['name', 'email', 'password', 'rol', 'activo', 'empresa_id'];
 
@@ -44,6 +45,7 @@ class User extends Authenticatable
             'totp_secret' => 'encrypted',
             'totp_activado_at' => 'datetime',
             'debe_cambiar_clave' => 'boolean',
+            'fecha_nacimiento' => 'date',
         ];
     }
 
@@ -74,6 +76,6 @@ class User extends Authenticatable
 
     public function sendPasswordResetNotification($token): void
     {
-        $this->notify(new \App\Notifications\RestablecerClave($token));
+        $this->notify(new RestablecerClave($token));
     }
 }

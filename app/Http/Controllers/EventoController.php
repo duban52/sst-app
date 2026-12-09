@@ -9,6 +9,7 @@ use App\Models\EventoArchivo;
 use App\Models\Mensaje;
 use App\Models\Trabajador;
 use App\Models\User;
+use App\Models\Vehiculo;
 use App\Notifications\EventoReportado;
 use App\Support\Exportar;
 use App\Support\Pesv;
@@ -37,7 +38,7 @@ class EventoController extends Controller
         return view('eventos.form', [
             'tipo' => $request->query('tipo', 'accidente'),
             'trabajadores' => Trabajador::where('activo', true)->orderBy('nombre')->pluck('nombre', 'id'),
-            'vehiculos' => \App\Models\Vehiculo::where('activo', true)->orderBy('placa')->pluck('placa', 'id'),
+            'vehiculos' => Vehiculo::where('activo', true)->orderBy('placa')->pluck('placa', 'id'),
         ]);
     }
 
@@ -200,6 +201,19 @@ class EventoController extends Controller
                     'path' => $f->store("eventos/{$evento->empresa_id}/{$evento->id}"), 'user_id' => $userId]);
             }
         }
+    }
+
+    /** Quien reportó (o SST) puede sumar fotos mientras el caso siga abierto. */
+    public function fotos(Request $request, Evento $evento)
+    {
+        $this->autorizarVer($request, $evento);
+        abort_if($evento->estado === 'cerrado', 422, 'El caso ya está cerrado.');
+        $request->validate(['fotos' => 'required|array|max:6', 'fotos.*' => 'image|max:10240']);
+        abort_if($evento->archivos()->where('etapa', 'fotos')->count() + count($request->file('fotos')) > 12, 422, 'Máximo 12 fotos por reporte.');
+        $this->guardarArchivos($evento, ['fotos' => $request->file('fotos')], $request->user()->id);
+        Bitacora::log('evento_fotos', $evento);
+
+        return back()->with('ok', 'Fotos agregadas al reporte.');
     }
 
     public function archivo(Request $request, Evento $evento, EventoArchivo $archivo)

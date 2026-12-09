@@ -8,6 +8,7 @@
             'persona' => $nombres[$v] ?? "#$v",
             'multi' => implode(', ', (array) $v),
             'date' => \Illuminate\Support\Carbon::parse($v)->format('d/m/Y'),
+            'actividad' => $r->respuestas[$c['id'].'__txt'] ?? "#$v",
             default => is_array($v) ? '' : $v,
         };
     };
@@ -18,7 +19,17 @@
         <table class="w-full text-sm">
             @foreach($campos[$i] ?? [] as $c)
                 @php $v = $r->respuestas[$c['id']] ?? null; @endphp
-                @if($c['tipo'] === 'pasos')
+                @if($c['tipo'] === 'archivo')
+                    <tr class="border-b border-gray-100 align-top"><td class="w-3/5 py-1 pr-2 text-gray-600">{{ $c['label'] }}</td><td class="py-1">
+                        @forelse((array) $v as $n => $a)
+                            @if(request()->routeIs('registros.show') && preg_match('/\.(jpe?g|png|webp)$/i', $a['path'] ?? ''))
+                                <a href="{{ route('registros.archivo', [$r, $c['id'], $n]) }}" target="_blank"><img src="{{ route('registros.archivo', [$r, $c['id'], $n]) }}" alt="{{ $a['nombre'] }}" class="mb-1 mr-1 inline-block h-20 w-20 rounded object-cover ring-1 ring-gray-200" loading="lazy"></a>
+                            @else
+                                <a href="{{ route('registros.archivo', [$r, $c['id'], $n]) }}" class="block text-marca-600 underline">{{ $a['nombre'] }}</a>
+                            @endif
+                        @empty — @endforelse
+                    </td></tr>
+                @elseif($c['tipo'] === 'pasos')
                     <tr><td colspan="2" class="py-1">
                         <table class="w-full border text-xs">
                             <tr class="bg-gray-50"><th class="border p-1">No.</th><th class="border p-1 text-left">Paso a paso</th><th class="border p-1">Peligros</th><th class="border p-1 text-left">Controles</th></tr>

@@ -2,18 +2,19 @@
 @php
     $id = $c['id'];
     $nombre = "r[$id]";
-    $req = $c['requerido'] ? 'required' : '';
+    // Un campo condicional ('si') no lleva required en el navegador: mientras está oculto bloquearía el envío; lo valida el servidor.
+    $req = $c['requerido'] && !isset($c['si']) ? 'required' : '';
     $marcar = array_merge($c['fallas'], $c['alertas']);
 @endphp
 @php [$siCampo, $siValor] = $c['si'] ?? [null, null]; @endphp
-{{-- 'si' => [campo, valor]: solo se muestra cuando ese otro campo tiene ese valor (o aún no se ha elegido). --}}
+{{-- 'si' => [campo, valor o valores]: solo se muestra cuando ese otro campo tiene ese valor (o aún no se ha elegido). --}}
 <div class="py-3" id="campo-{{ $id }}" @if($siCampo) x-data="{ ver: true }" x-show="ver"
-     x-init="const f = $el.closest('form'); const upd = () => ver = [@js($siValor), undefined].includes(f.querySelector('[name=&quot;r[{{ $siCampo }}]&quot;]:checked')?.value); f.addEventListener('change', upd); upd()" @endif>
+     x-init="const f = $el.closest('form'); const upd = () => ver = [...@js((array) $siValor), undefined].includes(f.querySelector('[name=&quot;r[{{ $siCampo }}]&quot;]:checked')?.value); f.addEventListener('change', upd); upd()" @endif>
     @if(in_array($c['tipo'], ['check', 'select']))
         <div x-data="{ v: @js($v) }">
             <p class="etiqueta">{{ $c['label'] }} @if(!empty($c['critico']))<span class="chip bg-red-100 text-red-700">crítico</span>@endif</p>
             @if(!empty($c['ayuda']))<p class="-mt-1 mb-2 text-xs text-gray-500">{{ $c['ayuda'] }}</p>@endif
-            <div class="flex gap-1.5" role="radiogroup">
+            <div class="{{ count($c['opciones']) > 4 ? 'grid grid-cols-1 gap-1.5 sm:grid-cols-2' : 'flex flex-wrap gap-1.5' }}" role="radiogroup">
                 @foreach($c['opciones'] as $i => $op)
                     @php $color = in_array($op, $c['fallas']) ? 'bg-red-600 text-white ring-red-600' : (in_array($op, $c['alertas']) ? 'bg-amber-500 text-white ring-amber-500' : 'bg-green-600 text-white ring-green-600'); @endphp
                     <label class="opcion" :class="v === @js($op) ? '{{ $color }}' : 'bg-white'">
@@ -96,6 +97,20 @@
             <button type="button" class="btn btn-sec w-full" @click="filas.push({ paso: '', peligros: '', controles: '' })">+ Agregar paso</button>
         </div>
 
+    @elseif($c['tipo'] === 'archivo')
+        <label class="etiqueta" for="f-{{ $id }}">{{ $c['label'] }}</label>
+        <input id="f-{{ $id }}" name="{{ $nombre }}[]" type="file" multiple accept="image/*,application/pdf" class="campo" {{ $req }}>
+        <p class="mt-1 text-xs text-gray-500">Fotos o PDF, hasta 6 archivos de 10 MB.</p>
+
+    @elseif($c['tipo'] === 'actividad')
+        <label class="etiqueta" for="f-{{ $id }}">{{ $c['label'] }}</label>
+        <select id="f-{{ $id }}" name="{{ $nombre }}" class="campo" {{ $req }}>
+            <option value="">— No está en el plan —</option>
+            @foreach($actividades ?? [] as $aid => $nombreActividad)
+                <option value="{{ $aid }}" @selected((int) $v === $aid)>{{ $nombreActividad }}</option>
+            @endforeach
+        </select>
+
     @elseif($c['tipo'] === 'textarea')
         <label class="etiqueta" for="f-{{ $id }}">{{ $c['label'] }}</label>
         <textarea id="f-{{ $id }}" name="{{ $nombre }}" rows="3" class="campo" {{ $req }}>{{ $v }}</textarea>
@@ -111,5 +126,6 @@
         <p class="mt-1 text-xs text-gray-500">{{ $c['ayuda'] }}</p>
     @endif
     @error("r.$id")<p class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
+    @error("r.$id.*")<p class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
     @error("r.{$id}__obs")<p class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
 </div>

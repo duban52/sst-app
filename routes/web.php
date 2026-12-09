@@ -2,26 +2,26 @@
 
 use App\Http\Controllers\AusentismoController;
 use App\Http\Controllers\AuthController;
-use App\Http\Controllers\BitacoraController;
 use App\Http\Controllers\AutoevaluacionController;
+use App\Http\Controllers\BitacoraController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentoController;
-use App\Http\Controllers\IndicadorController;
-use App\Http\Controllers\MatrizController;
-use App\Http\Controllers\RevisionController;
-use App\Http\Controllers\SistemaController;
 use App\Http\Controllers\EmpresaController;
 use App\Http\Controllers\EventoController;
 use App\Http\Controllers\ExamenController;
-use App\Http\Controllers\QuejaController;
 use App\Http\Controllers\ExportarController;
-use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\FormacionController;
+use App\Http\Controllers\IndicadorController;
+use App\Http\Controllers\MatrizController;
 use App\Http\Controllers\MensajeController;
+use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\PesvController;
-use App\Http\Controllers\SeguridadController;
 use App\Http\Controllers\PlantillaController;
+use App\Http\Controllers\QuejaController;
 use App\Http\Controllers\RegistroController;
+use App\Http\Controllers\RevisionController;
+use App\Http\Controllers\SeguridadController;
+use App\Http\Controllers\SistemaController;
 use App\Http\Controllers\TrabajadorController;
 use App\Http\Controllers\VehiculoController;
 use Illuminate\Support\Facades\Route;
@@ -61,6 +61,8 @@ Route::middleware('auth')->group(function () {
         Route::post('perfil/firma', [PerfilController::class, 'firma'])->name('perfil.firma');
         Route::get('perfil/firma', [PerfilController::class, 'verFirma'])->name('perfil.firma.ver');
         Route::put('perfil/clave', [PerfilController::class, 'clave'])->name('perfil.clave');
+        Route::put('perfil/datos', [PerfilController::class, 'datos'])->name('perfil.datos');
+        Route::get('perfil/foto/{user}', [PerfilController::class, 'foto'])->name('perfil.foto');
         Route::post('perfil/dos-factores', [PerfilController::class, 'dosFactores'])->middleware('throttle:login')->name('perfil.2fa');
 
         Route::middleware('rol:admin_sst')->group(function () {
@@ -132,6 +134,7 @@ Route::middleware('auth')->group(function () {
         Route::get('eventos/{evento}', [EventoController::class, 'show'])->whereNumber('evento')->name('eventos.show');
         Route::get('eventos/{evento}/informe/{formato}', [EventoController::class, 'informe'])->name('eventos.informe');
         Route::get('eventos/{evento}/archivos/{archivo}', [EventoController::class, 'archivo'])->name('eventos.archivo');
+        Route::post('eventos/{evento}/fotos', [EventoController::class, 'fotos'])->middleware('throttle:10,1')->name('eventos.fotos');
         Route::middleware('rol:admin_sst')->group(function () {
             Route::put('eventos/{evento}/furat', [EventoController::class, 'furat'])->name('eventos.furat');
             Route::put('eventos/{evento}/investigacion', [EventoController::class, 'investigar'])->name('eventos.investigar');
@@ -162,6 +165,7 @@ Route::middleware('auth')->group(function () {
         Route::get('registro/{registro}/imprimir', [RegistroController::class, 'imprimir'])->name('registros.imprimir');
         Route::get('registro/{registro}/pdf', [RegistroController::class, 'pdf'])->name('registros.pdf');
         Route::get('registro/{registro}/excel', [RegistroController::class, 'excel'])->name('registros.excel');
+        Route::get('registro/{registro}/archivo/{campo}/{n}', [RegistroController::class, 'archivo'])->whereNumber('n')->name('registros.archivo');
         Route::get('listado/{lista}/exportar/{formato}', [RegistroController::class, 'exportar'])->middleware('throttle:20,1')->name('registros.exportar');
         Route::get('firma/{firma}', [RegistroController::class, 'imagenFirma'])->name('firmas.imagen');
 

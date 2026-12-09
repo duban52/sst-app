@@ -26,6 +26,12 @@
             <option value="">Todos los estados</option>
             @foreach(\App\Models\Registro::ESTADOS as $k => $l)<option value="{{ $k }}" @selected(request('estado') === $k)>{{ $l }}</option>@endforeach
         </select>
+        @if($lista === 'capacitaciones')
+            <select name="categoria" class="campo" onchange="this.form.submit()" aria-label="Categoría">
+                <option value="">SST y PESV</option>
+                @foreach(\App\Support\PlantillasBase::CATEGORIAS_FORMACION as $cat)<option value="{{ $cat }}" @selected(request('categoria') === $cat)>{{ $cat }}</option>@endforeach
+            </select>
+        @endif
         @if($lista === 'preop')
             <select name="resultado" class="campo" onchange="this.form.submit()">
                 <option value="">Apto y no apto</option>

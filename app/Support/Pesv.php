@@ -51,7 +51,7 @@ class Pesv
         7 => ['Objetivos y metas del PESV', 'Planificación', 'BEA', 'Objetivos medibles y metas por trimestre, coherentes con la política.', ['matrices.index', ['metas_pesv']]],
         8 => ['Programas de gestión de riesgos críticos y factores de desempeño', 'Planificación', 'BEA', 'Gestión de la velocidad, fatiga, distracciones, alcohol y sustancias (pruebas aleatorias) y actores vulnerables.', ['matrices.index', ['pruebas_conductor']]],
         9 => ['Plan anual de trabajo', 'Implementación', 'BEA', 'Actividades, responsables, recursos y cronograma del año.', ['matrices.index', ['plan_pesv']]],
-        10 => ['Competencia y plan anual de formación', 'Implementación', 'BEA', 'Perfil de los cargos que conducen y plan de formación en seguridad vial para todos los colaboradores.', ['registros.index', ['capacitaciones']]],
+        10 => ['Competencia y plan anual de formación', 'Implementación', 'BEA', 'Perfil de los cargos que conducen y plan de formación en seguridad vial para todos los colaboradores.', ['registros.index', ['capacitaciones', 'categoria' => 'PESV (seguridad vial)']]],
         11 => ['Responsabilidad y comportamiento seguro', 'Implementación', 'A', 'Evaluación al menos anual del comportamiento de cada conductor: siniestros, infracciones, quejas y capacitaciones.', ['matrices.index', ['comparendos']]],
         12 => ['Plan de preparación y respuesta ante emergencias viales', 'Implementación', 'BEA', 'Cadena de llamadas, protocolo del primer respondiente y un simulacro de siniestro vial al año.', ['registros.index', ['simulacros']]],
         13 => ['Investigación interna de siniestros viales', 'Implementación', 'EA', 'Reportar todo siniestro; investigar los que tengan lesionados o fallecidos (factor humano, vía y vehículo) con plan de acción.', ['eventos.index', []]],
@@ -195,7 +195,7 @@ class Pesv
 
         // Cobertura acumulada: colaboradores distintos que asistieron a capacitaciones de seguridad vial en el año hasta el corte.
         $capac = Registro::where('clave', 'capacitacion')->whereYear('created_at', $anio)->whereNotIn('estado', ['rechazado'])->get(['respuestas', 'created_at'])
-            ->filter(fn ($r) => ($r->respuestas['seguridad_vial'] ?? null) === 'Si');
+            ->filter(fn ($r) => $r->esFormacionVial());
         $total = Trabajador::where('activo', true)->count();
         $filas[] = ['12', 'Cobertura del plan de formación en seguridad vial', 'BEA', 'Colaboradores capacitados / total de colaboradores × 100',
             ...$serie(fn ($qs) => $capac->filter(fn ($r) => $r->created_at->quarter <= max($qs))->flatMap(fn ($r) => (array) ($r->respuestas['asistentes'] ?? []))->unique()->count(), fn () => $total), '%'];
