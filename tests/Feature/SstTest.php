@@ -368,6 +368,20 @@ class SstTest extends TestCase
         }
     }
 
+    public function test_listado_ofrece_pdf_y_excel_por_registro_sin_dejar_de_abrirlo(): void
+    {
+        [, $user, , $moto] = $this->escenario('supervisor');
+        $this->actingAs($user)->post(route('registros.store', 'preop_moto'), $this->preopMoto($moto));
+        $r = Registro::firstOrFail();
+
+        $this->actingAs($user)->get(route('registros.index', 'preop'))->assertOk()
+            ->assertSee(route('registros.show', $r), false)
+            ->assertSee(route('registros.pdf', $r), false)
+            ->assertSee(route('registros.excel', $r), false);
+        $this->actingAs($user)->get(route('preop.elegir'))->assertOk()
+            ->assertSee('Ver historial')->assertSee(route('registros.index', 'preop'), false);
+    }
+
     public function test_autoevaluacion_0312_califica_y_crea_plan_de_mejoramiento(): void
     {
         [, $admin] = $this->escenario('admin_sst');

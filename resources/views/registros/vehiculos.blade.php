@@ -2,9 +2,9 @@
 @section('titulo', 'Preoperacional')
 @section('contenido')
 <div class="mx-auto max-w-2xl space-y-4">
-    <div class="flex items-center justify-between">
+    <div class="flex items-center justify-between gap-2">
         <h1 class="text-xl font-bold">¿Qué vehículo vas a usar?</h1>
-        <a href="{{ route('registros.index', 'preop') }}" class="text-sm text-marca-600 underline">Historial</a>
+        <a href="{{ route('registros.index', 'preop') }}" class="btn btn-sec shrink-0 whitespace-nowrap">Ver historial</a>
     </div>
     <div class="grid gap-2 sm:grid-cols-2">
         @forelse($vehiculos as $v)

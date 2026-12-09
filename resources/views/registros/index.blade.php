@@ -41,7 +41,9 @@
     </form>
     <div class="space-y-2">
         @forelse($registros as $r)
-            <a href="{{ route('registros.show', $r) }}" class="card flex items-center justify-between gap-3 hover:ring-marca-600">
+            {{-- Toda la tarjeta abre el registro (enlace estirado); los botones PDF y Excel quedan encima. --}}
+            <div class="card relative flex items-center justify-between gap-3 hover:ring-marca-600">
+                <a href="{{ route('registros.show', $r) }}" class="absolute inset-0 rounded-xl" aria-label="Abrir {{ $r->titulo() }} No. {{ $r->id }}"></a>
                 <div class="min-w-0">
                     <p class="truncate font-medium">
                         @if($r->vehiculo){{ $r->vehiculo->placa }} · @endif{{ $r->valor('ubicacion') ?? $r->valor('serial') ?? $r->titulo() }}
@@ -51,8 +53,14 @@
                         @if($r->diligenciado_at) · sin conexión @endif
                         @if(!$r->esPreoperacional()) · firmas {{ $r->firmas->whereNotNull('firmado_at')->count() }}/{{ $r->firmas->count() }} @endif</p>
                 </div>
-                <div class="flex shrink-0 flex-col items-end gap-1">@include('partials.estado', ['r' => $r])</div>
-            </a>
+                <div class="flex shrink-0 flex-col items-end gap-1">
+                    @include('partials.estado', ['r' => $r])
+                    <div class="relative z-10 flex gap-1 text-xs font-medium">
+                        <a href="{{ route('registros.pdf', $r) }}" class="inline-flex h-8 items-center rounded-lg bg-red-50 px-3 text-red-800 ring-1 ring-red-200 hover:bg-red-100" title="Descargar en PDF">PDF</a>
+                        <a href="{{ route('registros.excel', $r) }}" class="inline-flex h-8 items-center rounded-lg bg-green-50 px-3 text-green-800 ring-1 ring-green-200 hover:bg-green-100" title="Descargar en Excel">Excel</a>
+                    </div>
+                </div>
+            </div>
         @empty
             <p class="card text-center text-gray-500">Aún no hay registros.</p>
         @endforelse
