@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Bitacora;
 use App\Models\User;
 use App\Notifications\CodigoAcceso;
+use App\Support\Confianza;
 use App\Support\Totp;
 use Illuminate\Http\Client\Factory as Http;
 use Illuminate\Validation\NotPwnedVerifier;
@@ -40,6 +41,13 @@ class AuthController extends Controller
         }
 
         $recordar = $request->boolean('recordar');
+        $pideCodigo = $user->autenticadorActivo() || $user->dos_factores || $user->requiereAutenticador();
+        // Navegador marcado como confiable al pasar el segundo factor: no se vuelve a pedir el código.
+        if ($pideCodigo && Confianza::esConfiable($request, $user)) {
+            Bitacora::log('2fa_omitido_dispositivo_confiable', null, ['user_id' => $user->id]);
+
+            return $this->entrar($request, $user, $recordar);
+        }
         if ($user->autenticadorActivo()) {
             $request->session()->put('2fa', ['id' => $user->id, 'recordar' => $recordar, 'modo' => 'app', 'vence' => now()->addMinutes(10)->timestamp, 'intentos' => 0]);
 
@@ -67,7 +75,7 @@ class AuthController extends Controller
     {
         abort_unless($request->session()->has('2fa.id'), 404);
 
-        return view('auth.codigo', ['email' => User::find(session('2fa.id'))?->email, 'modo' => session('2fa.modo', 'correo')]);
+        return view('auth.codigo', ['email' => User::find(session('2fa.id'))?->email, 'modo' => session('2fa.modo', 'correo'), 'dias' => Confianza::dias()]);
     }
 
     public function verificarCodigo(Request $request)
@@ -91,6 +99,9 @@ class AuthController extends Controller
             $user->forceFill(['totp_paso' => $paso])->save();
         }
         $request->session()->forget('2fa');
+        if ($request->boolean('confiar')) {
+            Confianza::recordar($request, $user);
+        }
 
         return $this->entrar($request, $user, $p['recordar']);
     }
@@ -170,6 +181,7 @@ class AuthController extends Controller
 
         $estado = Password::reset($request->only('email', 'password', 'password_confirmation', 'token'), function (User $user, string $clave) {
             $user->forceFill(['password' => $clave, 'remember_token' => Str::random(60), 'debe_cambiar_clave' => false])->save();
+            Confianza::olvidarTodos($user);
             event(new PasswordReset($user));
         });
 

@@ -68,6 +68,7 @@ Route::middleware('auth')->group(function () {
         Route::put('perfil/datos', [PerfilController::class, 'datos'])->name('perfil.datos');
         Route::get('perfil/foto/{user}', [PerfilController::class, 'foto'])->name('perfil.foto');
         Route::post('perfil/dos-factores', [PerfilController::class, 'dosFactores'])->middleware('throttle:login')->name('perfil.2fa');
+        Route::delete('perfil/dispositivos', [PerfilController::class, 'olvidarDispositivos'])->name('perfil.dispositivos');
 
         Route::middleware('rol:admin_sst')->group(function () {
             Route::resource('trabajadores', TrabajadorController::class)->except(['show', 'destroy'])->parameters(['trabajadores' => 'trabajador']);

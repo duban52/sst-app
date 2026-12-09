@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Bitacora;
 use App\Models\User;
+use App\Support\Confianza;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -13,7 +14,8 @@ class PerfilController extends Controller
 {
     public function show(Request $request)
     {
-        return view('perfil', ['user' => $request->user(), 'yo' => $request->user()->trabajador]);
+        return view('perfil', ['user' => $request->user(), 'yo' => $request->user()->trabajador,
+            'confiables' => $request->user()->dispositivosConfiables()->where('vence_en', '>', now())->latest('ultimo_uso')->get()]);
     }
 
     /** Autorización de tratamiento de datos (Ley 1581 de 2012): se acepta una vez, en el primer ingreso. */
@@ -103,6 +105,15 @@ class PerfilController extends Controller
         return back()->with('ok', $activo ? 'Verificación en dos pasos activada: al ingresar te pediremos un código enviado a tu correo.' : 'Verificación en dos pasos desactivada.');
     }
 
+    /** Vuelve a pedir el segundo factor en todos los navegadores que se marcaron como confiables. */
+    public function olvidarDispositivos(Request $request)
+    {
+        $n = Confianza::olvidarTodos($request->user());
+        Bitacora::log('dispositivos_confiables_retirados', null, ['cantidad' => $n]);
+
+        return back()->with('ok', 'Listo: te pediremos el código de verificación en todos tus dispositivos.');
+    }
+
     public function clave(Request $request)
     {
         $request->validate([
@@ -110,6 +121,7 @@ class PerfilController extends Controller
             'password' => ['required', 'confirmed', Password::defaults()],
         ]);
         $request->user()->update(['password' => $request->input('password')]);
+        Confianza::olvidarTodos($request->user());
         Bitacora::log('clave_cambiada');
 
         return back()->with('ok', 'Contraseña actualizada.');

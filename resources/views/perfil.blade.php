@@ -88,6 +88,21 @@
     </section>
     @endunless
 
+    @if($confiables->isNotEmpty())
+    <section class="card">
+        <h2 class="mb-1 font-semibold">Dispositivos de confianza</h2>
+        <p class="mb-3 text-sm text-gray-600">En {{ $confiables->count() === 1 ? 'este dispositivo' : 'estos dispositivos' }} no te pedimos el código de verificación hasta la fecha indicada.</p>
+        <ul class="mb-3 space-y-1 text-sm text-gray-700">
+            @foreach($confiables as $d)
+                <li>{{ \Illuminate\Support\Str::limit($d->agente ?: 'Navegador sin identificar', 70) }} · último uso {{ $d->ultimo_uso?->format('d/m/Y H:i') }} · hasta {{ $d->vence_en->format('d/m/Y') }}</li>
+            @endforeach
+        </ul>
+        <form method="POST" action="{{ route('perfil.dispositivos') }}">@csrf @method('DELETE')
+            <button class="btn btn-sec">Volver a pedir el código en todos</button>
+        </form>
+    </section>
+    @endif
+
     <section class="card">
         <h2 class="mb-3 font-semibold">Cambiar contraseña</h2>
         <form method="POST" action="{{ route('perfil.clave') }}" class="space-y-3">@csrf @method('PUT')

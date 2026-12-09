@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Bitacora;
+use App\Support\Confianza;
 use App\Support\Totp;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rules\Password;
@@ -60,6 +61,7 @@ class SeguridadController extends Controller
         $request->validate(['actual' => 'required|current_password', 'password' => ['required', 'confirmed', 'different:actual', Password::defaults()]],
             ['password.different' => 'La nueva contraseña debe ser distinta de la actual.']);
         $request->user()->forceFill(['password' => $request->input('password'), 'debe_cambiar_clave' => false])->save();
+        Confianza::olvidarTodos($request->user());
         Bitacora::log('clave_cambiada');
 
         return redirect()->intended(route('inicio'))->with('ok', 'Contraseña actualizada.');

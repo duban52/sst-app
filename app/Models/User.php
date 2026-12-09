@@ -59,6 +59,11 @@ class User extends Authenticatable
         return $this->hasOne(Trabajador::class);
     }
 
+    public function dispositivosConfiables()
+    {
+        return $this->hasMany(DispositivoConfiable::class);
+    }
+
     public function requiereAutenticador(): bool
     {
         return in_array($this->rol, self::ROLES_AUTENTICADOR, true);

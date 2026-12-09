@@ -114,4 +114,15 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    | "Confiar en este dispositivo" en el segundo factor: días sin volver a pedir
+    | el código y cuántas redes distintas (IPv4 /16, IPv6 /48) se aceptan antes
+    | de volver a pedirlo.
+    */
+
+    'confianza' => [
+        'dias' => (int) env('CONFIAR_DISPOSITIVO_DIAS', 15),
+        'redes' => (int) env('CONFIAR_DISPOSITIVO_REDES', 3),
+    ],
+
 ];
