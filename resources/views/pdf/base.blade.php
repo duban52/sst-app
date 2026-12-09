@@ -1,4 +1,6 @@
-{{-- Plantilla PDF (dompdf: CSS simple, sin Tailwind). Variables: $empresa, $titulo, $codigo?, $version?, $consecutivo? --}}
+{{-- Plantilla PDF (dompdf: CSS simple, sin Tailwind). Variables: $empresa, $titulo, $codigo?, $version?, $consecutivo?
+     Lleva la identidad de la empresa: logo, color, texto del encabezado y pie de página. --}}
+@php $marca = ($empresa ?? new \App\Models\Empresa)->paleta(); @endphp
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -24,13 +26,22 @@
     .firma img { height: 40px; }
     .nota { font-size: 7px; color: #6b7280; margin-top: 10px; }
     .chip { padding: 1px 4px; border-radius: 3px; background: #f3f4f6; }
+    .datos th { background: {{ $marca['50'] }}; }
+    h3 { border-left: 3px solid {{ $marca['600'] }}; }
+    .enc { border-top: 3px solid {{ $marca['600'] }}; }
+    .logo { max-height: 42px; max-width: 150px; margin-bottom: 2px; }
+    .pie { position: fixed; bottom: -10mm; left: 0; right: 110px; font-size: 7px; color: #6b7280; }
 </style>
 </head>
 <body>
+@if($empresa?->ajuste('pie'))<div class="pie">{{ $empresa->ajuste('pie') }}</div>@endif
 <table class="enc">
     <tr>
-        <td rowspan="3" style="width:24%"><b>{{ $empresa?->nombre }}</b><br>NIT {{ $empresa?->nit }}</td>
-        <td>SISTEMA DE GESTIÓN DE SEGURIDAD Y SALUD EN EL TRABAJO</td>
+        <td rowspan="3" style="width:24%">
+            @if($logo = $empresa?->logoDataUri())<img src="{{ $logo }}" class="logo" alt=""><br>@endif
+            <b>{{ $empresa?->nombre }}</b><br>NIT {{ $empresa?->nit }}
+        </td>
+        <td>{{ $empresa?->ajuste('encabezado') ?? \App\Models\Empresa::AJUSTES['encabezado'] }}</td>
         <td style="width:24%">Código: {{ $codigo ?? '—' }}</td>
     </tr>
     <tr>

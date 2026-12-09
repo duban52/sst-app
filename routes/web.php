@@ -19,6 +19,7 @@ use App\Http\Controllers\PesvController;
 use App\Http\Controllers\PlantillaController;
 use App\Http\Controllers\QuejaController;
 use App\Http\Controllers\RegistroController;
+use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\RevisionController;
 use App\Http\Controllers\SeguridadController;
 use App\Http\Controllers\SistemaController;
@@ -47,6 +48,9 @@ Route::middleware('auth')->group(function () {
     Route::delete('seguridad/autenticador', [SeguridadController::class, 'desactivar'])->middleware('throttle:login');
     Route::get('seguridad/clave', [SeguridadController::class, 'clave'])->name('seguridad.clave');
     Route::put('seguridad/clave', [SeguridadController::class, 'cambiarClave'])->middleware('throttle:login');
+    Route::get('marca/logo/{empresa}', [EmpresaController::class, 'logo'])->name('marca.logo');
+    // Créditos del software: visible para todos los roles, también para el superadministrador sin empresa elegida.
+    Route::view('acerca-de', 'acerca')->middleware('seguridad')->name('acerca');
 
     Route::middleware(['seguridad', 'rol:superadmin'])->group(function () {
         Route::resource('empresas', EmpresaController::class)->except(['show', 'destroy']);
@@ -159,6 +163,12 @@ Route::middleware('auth')->group(function () {
         Route::get('exportar/trabajadores/{formato}', [ExportarController::class, 'trabajadores'])->middleware('rol:admin_sst,gerencia,auditor')->name('exportar.trabajadores');
         Route::get('exportar/vehiculos/{formato}', [ExportarController::class, 'vehiculos'])->middleware('rol:admin_sst,supervisor,gerencia,auditor')->name('exportar.vehiculos');
         Route::get('exportar/ausentismo/{formato}', [ExportarController::class, 'ausentismo'])->middleware('rol:admin_sst,gestion_humana,gerencia,auditor')->name('exportar.ausentismo');
+
+        // Reportes de cumplimiento: gerencia, SST, supervisor y auditor; gestión humana solo el del preoperacional (lo valida el controlador).
+        Route::middleware('rol:gerencia,admin_sst,supervisor,auditor,gestion_humana')->group(function () {
+            Route::get('reportes/{reporte}/exportar/{formato}', [ReporteController::class, 'exportar'])->whereIn('reporte', array_keys(ReporteController::REPORTES))->middleware('throttle:20,1')->name('reportes.exportar');
+            Route::get('reportes/{reporte?}', [ReporteController::class, 'index'])->whereIn('reporte', array_keys(ReporteController::REPORTES))->name('reportes.index');
+        });
 
         Route::get('listado/{lista}', [RegistroController::class, 'index'])->name('registros.index');
         Route::get('registro/{registro}', [RegistroController::class, 'show'])->name('registros.show');

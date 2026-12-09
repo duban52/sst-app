@@ -19,7 +19,10 @@ class Exportar
         return response()->streamDownload(function () use ($hojas) {
             $w = new Writer;
             $w->openToFile('php://output');
-            $titulo = (new Style)->withFontBold(true)->withBackgroundColor('DBEAFE')->withShouldWrapText(true);
+            // Encabezados con un tono suave del color de la empresa (azul claro si no tiene marca propia).
+            $empresa = \App\Models\Registro::empresaActual();
+            $fondo = $empresa?->tieneMarca() ? ltrim(\App\Models\Empresa::mezclar($empresa->paleta()['600'], '#ffffff', 0.82), '#') : 'DBEAFE';
+            $titulo = (new Style)->withFontBold(true)->withBackgroundColor(strtoupper($fondo))->withShouldWrapText(true);
             $celda = (new Style)->withShouldWrapText(true);
             $primera = true;
             foreach ($hojas as $nombre => [$encabezados, $filas]) {

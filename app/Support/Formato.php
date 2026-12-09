@@ -33,6 +33,82 @@ class Formato
 
     public const ARCHIVOS = 'jpg,jpeg,png,webp,heic,pdf';
 
+    public const FLUJOS = [
+        'aprobacion' => 'Firmas y luego aprobación del supervisor o SST',
+        'firmas' => 'Las firmas son la aprobación',
+        'registro' => 'Queda enviado al guardarlo (sin aprobación)',
+    ];
+
+    /**
+     * Campos del sistema: los usan los reportes, el PESV, el ausentismo, la matriz de formación o el enlace ATS ↔ permiso.
+     * La empresa puede cambiarles el texto, la ayuda o moverlos, pero no quitarlos ni cambiarles el tipo; si se indican
+     * opciones, esas deben seguir existiendo (las demás se pueden agregar o quitar). Clave del formato o prefijo con %.
+     */
+    public const SISTEMA = [
+        'preop_%' => [
+            'mantenimiento' => ['tipo' => 'select', 'opciones' => ['No', 'Preventivo', 'Correctivo'], 'para' => 'la hoja de vida del vehículo'],
+            'mant_detalle' => ['tipo' => 'textarea', 'para' => 'la hoja de vida del vehículo'],
+            'mant_evidencia' => ['tipo' => 'archivo', 'para' => 'la hoja de vida del vehículo'],
+        ],
+        'ats' => [
+            'ejecutores' => ['tipo' => 'trabajadores', 'para' => 'las firmas y el enlace con el permiso de alturas'],
+            'permisos' => ['tipo' => 'multi', 'opciones' => ['Trabajo en alturas'], 'para' => 'el enlace con el permiso de alturas'],
+        ],
+        'alturas' => [
+            'trabajadores' => ['tipo' => 'trabajadores', 'para' => 'las firmas, la verificación de aptitud y el enlace con el ATS'],
+        ],
+        'permiso' => [
+            'empleado' => ['tipo' => 'persona', 'para' => 'el ausentismo y el reporte de cumplimiento'],
+            'fecha_permiso' => ['tipo' => 'date', 'para' => 'el ausentismo y el reporte de cumplimiento'],
+            'modalidad' => ['tipo' => 'select', 'opciones' => ['Horas', 'Días'], 'para' => 'el cálculo de horas y días'],
+            'hora_salida' => ['tipo' => 'time', 'para' => 'el cálculo de horas'],
+            'hora_regreso' => ['tipo' => 'time', 'para' => 'el cálculo de horas'],
+            'desde' => ['tipo' => 'date', 'para' => 'el cálculo de días y el reporte de cumplimiento'],
+            'hasta' => ['tipo' => 'date', 'para' => 'el cálculo de días y el reporte de cumplimiento'],
+            'total_horas' => ['tipo' => 'number', 'para' => 'el ausentismo'],
+            'total_dias' => ['tipo' => 'number', 'para' => 'el ausentismo'],
+            'motivo' => ['tipo' => 'select', 'para' => 'el ausentismo'],
+            'remunerado' => ['tipo' => 'select', 'para' => 'el ausentismo'],
+        ],
+        'capacitacion' => [
+            'categoria' => ['tipo' => 'select', 'para' => 'el PESV y los filtros de capacitaciones'],
+            'actividad_plan' => ['tipo' => 'actividad', 'para' => 'el plan anual de trabajo'],
+            'tema' => ['tipo' => 'text', 'para' => 'la matriz de formación'],
+            'tipo' => ['tipo' => 'select', 'para' => 'la matriz de formación'],
+            'fecha' => ['tipo' => 'date', 'para' => 'la matriz de formación'],
+            'duracion' => ['tipo' => 'number', 'para' => 'la matriz de formación'],
+            'programados' => ['tipo' => 'number', 'para' => 'los indicadores de cobertura'],
+            'asistentes' => ['tipo' => 'trabajadores', 'para' => 'la matriz de formación y el PESV'],
+            'facilitador' => ['tipo' => 'persona', 'para' => 'la ejecución del plan anual'],
+        ],
+        'sociodemografica' => [
+            'trabajador' => ['tipo' => 'persona', 'para' => 'el perfil sociodemográfico'],
+            'transporte' => ['tipo' => 'select', 'para' => 'el PESV (actores viales)'],
+        ],
+        'simulacro' => [
+            'amenaza' => ['tipo' => 'select', 'para' => 'el PESV'],
+        ],
+    ];
+
+    /** Campos del sistema de un formato. */
+    public static function sistema(string $clave): array
+    {
+        $out = [];
+        foreach (self::SISTEMA as $patron => $campos) {
+            if (str_ends_with($patron, '%') ? str_starts_with($clave, rtrim($patron, '%')) : $clave === $patron) {
+                $out += $campos;
+            }
+        }
+
+        return $out;
+    }
+
+    /** Formatos enlazados: al crear uno desde el otro se traen las respuestas de los campos con el mismo identificador. */
+    public const ENLACES = ['ats' => 'alturas', 'alturas' => 'ats'];
+
+    /** Identificadores distintos que igual se traen entre ATS y permiso de alturas. */
+    public const EQUIVALENTES = ['ejecutores' => 'trabajadores', 'trabajadores' => 'ejecutores', 'descripcion' => 'procedimiento', 'procedimiento' => 'descripcion'];
+
     /** Campos que se recuerdan del último registro si la plantilla no dice lo contrario. */
     private const MEMORIA_POR_DEFECTO = ['check', 'multi', 'trabajadores', 'persona', 'pasos'];
 
@@ -60,6 +136,20 @@ class Formato
         }
 
         return $out;
+    }
+
+    /** Opciones efectivas de un campo tipo check (las de la escala de su sección). */
+    private static function conEscala(array $c, array $def): array
+    {
+        if (($c['tipo'] ?? '') === 'check' && ! isset($c['opciones'])) {
+            foreach ($def['secciones'] ?? [] as $s) {
+                if (collect($s['campos'] ?? [])->contains('id', $c['id'])) {
+                    $c['opciones'] = $s['escala']['opciones'] ?? ['Cumple', 'No cumple'];
+                }
+            }
+        }
+
+        return $c;
     }
 
     public static function reglas(array $def): array
@@ -248,11 +338,17 @@ class Formato
         return $t;
     }
 
-    /** Valida la estructura de una definición editada en el constructor. Devuelve errores. */
-    public static function errores(array $def): array
+    /** Valida la estructura de una definición editada en el constructor. Devuelve errores. Con $clave, revisa también los campos del sistema. */
+    public static function errores(array $def, ?string $clave = null): array
     {
         $err = [];
         $ids = [];
+        if (isset($def['flujo']) && ! isset(self::FLUJOS[$def['flujo']])) {
+            $err[] = 'El flujo de aprobación no es válido.';
+        }
+        if (isset($def['crean']) && (! is_array($def['crean']) || array_diff($def['crean'], array_keys(\App\Models\User::ROLES)))) {
+            $err[] = 'Los roles que diligencian el formato no son válidos.';
+        }
         if (empty($def['secciones'])) {
             $err[] = 'La plantilla necesita al menos una sección.';
         }
@@ -273,6 +369,33 @@ class Formato
                 }
                 if (in_array($c['tipo'] ?? '', ['select', 'multi'], true) && empty($c['opciones'])) {
                     $err[] = '«'.($c['label'] ?? '?').'» necesita opciones.';
+                }
+                if (trim($c['label'] ?? '') === '') {
+                    $err[] = 'Hay una pregunta sin texto en la sección '.($i + 1).'.';
+                }
+            }
+        }
+        // Condiciones: el campo del que dependen debe existir y ser de selección (se muestran según la opción marcada).
+        $todos = collect($def['secciones'] ?? [])->flatMap(fn ($s) => $s['campos'] ?? [])->keyBy('id');
+        foreach ($todos as $c) {
+            if (! isset($c['si'])) {
+                continue;
+            }
+            $o = $todos[$c['si'][0] ?? ''] ?? null;
+            if (! $o || ! in_array($o['tipo'] ?? '', ['select', 'check'], true) || empty($c['si'][1])) {
+                $err[] = 'La condición de «'.($c['label'] ?? '?').'» debe depender de una pregunta de selección y tener al menos una respuesta.';
+            }
+        }
+        if ($clave) {
+            $campos = $todos->map(fn ($c, $id) => self::conEscala($c, $def));
+            foreach (self::sistema($clave) as $id => $req) {
+                $c = $campos[$id] ?? null;
+                if (! $c) {
+                    $err[] = "No se puede quitar el campo «{$id}»: lo usa {$req['para']}. Puedes cambiarle el texto.";
+                } elseif (($c['tipo'] ?? '') !== $req['tipo']) {
+                    $err[] = "No se puede cambiar el tipo de «{$c['label']}»: lo usa {$req['para']}.";
+                } elseif ($falta = array_diff($req['opciones'] ?? [], $c['opciones'] ?? [])) {
+                    $err[] = "«{$c['label']}» debe conservar las opciones: ".implode(', ', $falta).". Lo usa {$req['para']}.";
                 }
             }
         }

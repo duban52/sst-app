@@ -6,6 +6,7 @@
     <title>{{ $r->definicion['codigo'] ?? '' }} No. {{ $r->id }} · {{ $r->titulo() }}</title>
     @vite(['resources/css/app.css'])
     <style>@page { size: letter; margin: 12mm; } body { font-size: 12px; }</style>
+    @include('partials.marca', ['empresa' => $r->empresa])
 </head>
 <body class="bg-white p-4 text-gray-900">
 <div class="no-print mb-4 flex gap-2">
@@ -15,8 +16,10 @@
 
 <table class="mb-3 w-full border border-gray-800 text-center text-xs">
     <tr>
-        <td rowspan="3" class="w-1/4 border border-gray-800 p-2 font-bold">{{ $r->empresa->nombre }}<br><span class="font-normal">NIT {{ $r->empresa->nit }}</span></td>
-        <td class="border border-gray-800 p-1 font-semibold">SISTEMA DE GESTIÓN DE SEGURIDAD Y SALUD EN EL TRABAJO</td>
+        <td rowspan="3" class="w-1/4 border border-gray-800 p-2 font-bold">
+            @if($r->empresa->logo_path)<img src="{{ route('marca.logo', [$r->empresa, 'v' => $r->empresa->updated_at?->timestamp]) }}" alt="" style="max-height:3rem;max-width:10rem;object-fit:contain;margin:0 auto 2px">@endif
+            {{ $r->empresa->nombre }}<br><span class="font-normal">NIT {{ $r->empresa->nit }}</span></td>
+        <td class="border border-gray-800 p-1 font-semibold">{{ $r->empresa->ajuste('encabezado') }}</td>
         <td class="w-1/4 border border-gray-800 p-1">Código: {{ $r->definicion['codigo'] ?? '' }}</td>
     </tr>
     <tr>
@@ -63,6 +66,7 @@
         @if($r->cerrado_at) · <b>Cerrado:</b> {{ $r->cerrado_at->format('d/m/Y g:i a') }}@endif</p>
 @endif
 
+@if($r->empresa->ajuste('pie'))<p class="mt-3 text-xs text-gray-500">{{ $r->empresa->ajuste('pie') }}</p>@endif
 <p class="mt-4 text-[10px] text-gray-500">
     Documento firmado electrónicamente (Ley 527 de 1999, Decreto 2364 de 2012). Cada firma guarda fecha, hora, IP, dispositivo y la huella SHA-256 del contenido firmado.
     Huella actual: {{ $r->hashContenido() }}.

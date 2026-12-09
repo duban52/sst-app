@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Bitacora;
 use App\Models\Plantilla;
+use App\Models\User;
 use App\Support\Formato;
 use App\Support\PlantillasBase;
 use Illuminate\Http\Request;
@@ -35,7 +36,20 @@ class PlantillaController extends Controller
 
     public function edit(Plantilla $plantilla)
     {
-        return view('plantillas.edit', ['p' => $plantilla, 'tipos' => Formato::TIPOS]);
+        // Enlace ATS ↔ permiso de alturas: los campos con el mismo identificador en ambos se traen de uno al otro.
+        $otro = Formato::ENLACES[$plantilla->clave] ?? null;
+        $enlazado = $otro ? Plantilla::where('clave', $otro)->first() : null;
+
+        return view('plantillas.edit', [
+            'p' => $plantilla,
+            'tipos' => Formato::TIPOS,
+            'flujos' => Formato::FLUJOS,
+            'roles' => collect(User::ROLES)->except('superadmin')->all(),
+            'sistema' => Formato::sistema($plantilla->clave),
+            'enlazado' => $enlazado,
+            'camposEnlazado' => $enlazado ? collect(Formato::campos($enlazado->definicion))->mapWithKeys(fn ($c) => [$c['id'] => $c['label']])->all() : [],
+            'equivalentes' => Formato::EQUIVALENTES,
+        ]);
     }
 
     public function update(Request $request, Plantilla $plantilla)
@@ -46,7 +60,17 @@ class PlantillaController extends Controller
             'definicion' => 'required|json|max:200000',
         ]);
         $def = json_decode($datos['definicion'], true);
-        if ($errores = Formato::errores($def)) {
+        if (! is_array($def)) {
+            throw ValidationException::withMessages(['definicion' => 'La definición del formato no es válida.']);
+        }
+        // El preoperacional siempre queda enviado al guardarlo; quién lo diligencia lo da el vehículo asignado.
+        if ($plantilla->esPreoperacional()) {
+            unset($def['flujo'], $def['crean']);
+        }
+        if (empty($def['crean'])) {
+            unset($def['crean']);
+        }
+        if ($errores = Formato::errores($def, $plantilla->clave)) {
             throw ValidationException::withMessages(['definicion' => $errores]);
         }
         $plantilla->update(['nombre' => $datos['nombre'], 'codigo' => $datos['codigo'], 'definicion' => $def, 'version' => $plantilla->version + 1]);

@@ -457,10 +457,13 @@ class RegistroController extends Controller
         return $otro ? Registro::visibles($request->user())->where('clave', $otro)->where('estado', '!=', 'rechazado')->with('firmas')->find($id) : null;
     }
 
-    /** Respuestas del origen que existen en el formato destino (mismos campos; ejecutores y trabajadores son la misma lista). */
+    /**
+     * Respuestas del origen que existen en el formato destino: mismo identificador (también los campos que la empresa
+     * agregue a ambos con el mismo identificador) o equivalentes (ejecutores y trabajadores son la misma lista).
+     */
     private function traer(Registro $origen, array $def): array
     {
-        $mapa = ['ejecutores' => 'trabajadores', 'trabajadores' => 'ejecutores', 'descripcion' => 'procedimiento', 'procedimiento' => 'descripcion'];
+        $mapa = Formato::EQUIVALENTES;
         $destino = collect(Formato::campos($def))->keyBy('id');
         $out = [];
         foreach ($origen->respuestas as $k => $v) {

@@ -3,17 +3,21 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#1d4ed8">
+    @php $empresaActual = \App\Models\Empresa::find(\App\Support\Tenant::id()); $paleta = ($empresaActual ?? new \App\Models\Empresa)->paleta(); @endphp
+    <meta name="theme-color" content="{{ $paleta['600'] }}">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" href="/icono.svg" type="image/svg+xml">
     <title>@yield('titulo', 'Inicio') · {{ config('app.name') }}</title>
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="sst-usuario" content="{{ auth()->id() }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @if($empresaActual?->tieneMarca())
+        {{-- Colores de la empresa: reemplazan los tonos de marca que usa toda la interfaz (no requiere recompilar estilos). --}}
+        <style>:root, :host { --color-marca-50: {{ $paleta['50'] }}; --color-marca-600: {{ $paleta['600'] }}; --color-marca-700: {{ $paleta['700'] }}; }</style>
+    @endif
 </head>
 <body class="min-h-screen bg-gray-50 text-gray-900 antialiased">
 @php $u = auth()->user(); @endphp
-@php $empresaActual = \App\Models\Empresa::find(\App\Support\Tenant::id()); @endphp
 @if($empresaActual && $u->esRol('operativo', 'supervisor', 'admin_sst', 'gerencia'))
     @php
         // Formatos que se guardan en el teléfono para llenarlos sin señal.
@@ -27,8 +31,12 @@
 <header class="no-print sticky top-0 z-40 bg-marca-600 text-white shadow">
     <div class="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
         <a href="{{ route('inicio') }}" class="flex items-center gap-2 font-bold">
-            <img src="/icono.svg" class="h-7 w-7 rounded bg-white p-0.5" alt="">
-            <span class="truncate">{{ $empresaActual?->nombre ?? config('app.name') }}</span>
+            @if($empresaActual?->logo_path)
+                <img src="{{ route('marca.logo', [$empresaActual, 'v' => $empresaActual->updated_at?->timestamp]) }}" class="rounded bg-white p-0.5" style="height:2rem;max-width:7rem;object-fit:contain" alt="Logo de {{ $empresaActual->nombre }}">
+            @else
+                <img src="/icono.svg" class="h-7 w-7 rounded bg-white p-0.5" alt="">
+            @endif
+            <span class="truncate">{{ $empresaActual?->nombreVisible() ?? config('app.name') }}</span>
         </a>
         {{-- Menú de la aplicación y, aparte, la cuenta (perfil y sesión). --}}
         <div class="ml-auto flex items-center gap-1" x-data="{ menu: false, cuenta: false }">
@@ -59,6 +67,9 @@
                     <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('matrices.index', 'mensajes') }}">Mensajes de autocuidado y pausas</a>
                     @if($u->esRol('admin_sst'))<a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('matrices.index', 'formacion') }}">Matriz de formación</a>@endif
                 @endif
+                @if($u->esRol('gerencia', 'admin_sst', 'supervisor', 'auditor', 'gestion_humana'))
+                    <a class="block rounded-lg px-3 py-2 font-semibold hover:bg-gray-100" href="{{ route('reportes.index') }}">Reportes de cumplimiento</a>
+                @endif
                 <a class="block rounded-lg px-3 py-2 font-semibold text-red-700 hover:bg-red-50" href="{{ route('eventos.create') }}">Reportar un peligro, incidente o accidente</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('guias') }}">Guías: colores, emergencias y convivencia</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('eventos.index') }}">Incidentes y accidentes</a>
@@ -88,6 +99,7 @@
                 @if($u->rol === 'superadmin')
                     <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('empresas.index') }}">Empresas</a>
                 @endif
+                <a class="mt-1 block rounded-lg border-t border-gray-100 px-3 py-2 text-gray-600 hover:bg-gray-100" href="{{ route('acerca') }}">Acerca de</a>
             </nav>
         </div>
     </div>
