@@ -138,6 +138,36 @@ class Formato
         return $out;
     }
 
+    /**
+     * Orden en pantalla de los campos de una sección, barajando solo las preguntas (tipo check).
+     * Los demás campos (fechas, responsables, textos) conservan su lugar, y un campo condicional ('si') va siempre
+     * justo después del campo del que depende. Lo guardado y lo exportado siguen el orden oficial del formato.
+     */
+    public static function barajar(array $campos): array
+    {
+        $grupos = [];
+        $donde = [];
+        foreach (array_values($campos) as $c) {
+            $padre = $c['si'][0] ?? null;
+            if ($padre !== null && isset($donde[$padre])) {
+                $grupos[$donde[$padre]][] = $c;
+                $donde[$c['id']] = $donde[$padre];
+                continue;
+            }
+            $donde[$c['id']] = count($grupos);
+            $grupos[] = [$c];
+        }
+        $movibles = array_keys(array_filter($grupos, fn ($g) => $g[0]['tipo'] === 'check'));
+        $nuevo = $movibles;
+        shuffle($nuevo);
+        $out = $grupos;
+        foreach ($movibles as $k => $pos) {
+            $out[$pos] = $grupos[$nuevo[$k]];
+        }
+
+        return array_merge(...($out ?: [[]]));
+    }
+
     /** Opciones efectivas de un campo tipo check (las de la escala de su sección). */
     private static function conEscala(array $c, array $def): array
     {

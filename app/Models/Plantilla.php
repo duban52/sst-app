@@ -30,6 +30,17 @@ class Plantilla extends Model
         return (bool) static::where('clave', $clave)->first()?->puedeCrear($u);
     }
 
+    /** Formatos que se barajan en pantalla por defecto: los de inspección y trabajo de riesgo, donde importa que se lean. */
+    public const BARAJAR = ['ats', 'alturas'];
+
+    /**
+     * Las preguntas se muestran en otro orden cada vez que se abre el formulario, para que el trabajador las lea. Se puede cambiar por formato con 'barajar' => true|false en la definición.
+     */
+    public function barajaPreguntas(): bool
+    {
+        return (bool) ($this->definicion['barajar'] ?? ($this->esPreoperacional() || in_array($this->clave, self::BARAJAR, true)));
+    }
+
     public function esPreoperacional(): bool
     {
         return str_starts_with($this->clave, 'preop_');

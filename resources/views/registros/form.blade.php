@@ -18,6 +18,9 @@
         @elseif($ultimo)
             <p class="mt-1 text-sm text-gray-600">Precargamos lo del {{ $ultimo->created_at->translatedFormat('j \d\e F') }}. Solo cambia lo que sea distinto hoy.</p>
         @endif
+        @if($barajar ?? false)
+            <p class="mt-1 text-sm text-gray-600">Las preguntas cambian de orden cada vez. Léelas antes de enviar.</p>
+        @endif
     </div>
 
     @if($vehiculo)
@@ -84,7 +87,8 @@
             </div>
             @if(!empty($sec['ayuda']))<p class="pt-2 text-xs text-gray-500">{{ $sec['ayuda'] }}</p>@endif
             <div class="divide-y divide-gray-100">
-                @foreach(($campos[$i] ?? collect())->reject(fn ($c) => !empty($c['calculado'])) as $c)
+                @php $enPantalla = ($campos[$i] ?? collect())->reject(fn ($c) => !empty($c['calculado']))->values()->all(); @endphp
+                @foreach(($barajar ?? false) ? \App\Support\Formato::barajar($enPantalla) : $enPantalla as $c)
                     @include('partials.campo', ['c' => $c, 'v' => $valores[$c['id']] ?? null])
                 @endforeach
             </div>

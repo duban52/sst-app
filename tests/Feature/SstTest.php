@@ -116,6 +116,62 @@ class SstTest extends TestCase
             ->assertSessionHasErrors('kilometraje');
     }
 
+    public function test_preguntas_se_barajan_por_seccion(): void
+    {
+        [, $user, , $moto] = $this->escenario();
+        $this->actingAs($user)->post(route('registros.store', 'preop_moto'),
+            $this->preopMoto($moto, ['freno_delantero' => 'Malo', 'freno_delantero__obs' => 'Sin pastillas']))->assertRedirect();
+
+        $url = route('registros.create', ['clave' => 'preop_moto', 'vehiculo' => $moto->id]);
+        $orden = fn () => preg_match_all('/id="campo-([a-z0-9_]+)"/', $this->actingAs($user)->get($url)->getContent(), $m) ? $m[1] : [];
+        $primero = $orden();
+        $oficial = collect(Formato::campos(PlantillasBase::moto()))->reject(fn ($c) => !empty($c['calculado']))->pluck('id')->all();
+        $this->assertEqualsCanonicalizing($oficial, $primero);
+        $distinto = false;
+        for ($i = 0; $i < 10 && ! $distinto; $i++) {
+            $distinto = $orden() !== $primero;
+        }
+        $this->assertTrue($distinto, 'El orden de las preguntas debería cambiar entre una apertura y otra');
+
+        // Lo de la vez anterior sigue precargado y está el botón de marcar todo.
+        $this->actingAs($user)->get($url)->assertOk()->assertSee('cambian de orden')->assertSee('Todo bueno')->assertSee("{ v: 'Malo' }", false);
+
+        // Lo guardado sigue en el orden oficial del formato.
+        $this->actingAs($user)->post(route('registros.store', 'preop_moto'), ['kilometraje' => 1200] + $this->preopMoto($moto))->assertRedirect();
+        $guardado = array_keys(array_filter(Registro::latest('id')->first()->respuestas, fn ($k) => ! str_ends_with($k, '__obs'), ARRAY_FILTER_USE_KEY));
+        $this->assertSame(array_values(array_intersect($oficial, $guardado)), array_values(array_intersect($guardado, $oficial)));
+    }
+
+    public function test_barajar_respeta_campos_fijos_y_condicionales(): void
+    {
+        $campos = [
+            ['id' => 'fecha', 'tipo' => 'date'],
+            ['id' => 'a', 'tipo' => 'check'],
+            ['id' => 'a_det', 'tipo' => 'text', 'si' => ['a', 'No']],
+            ['id' => 'b', 'tipo' => 'check'],
+            ['id' => 'resp', 'tipo' => 'persona'],
+            ['id' => 'c', 'tipo' => 'check'],
+            ['id' => 'd', 'tipo' => 'check'],
+        ];
+        $vistos = [];
+        for ($i = 0; $i < 60; $i++) {
+            $ids = array_column(Formato::barajar($campos), 'id');
+            $this->assertSame('fecha', $ids[0]);
+            $this->assertCount(7, $ids);
+            $this->assertSame(array_search('a', $ids) + 1, array_search('a_det', $ids));
+            $this->assertContains(array_search('resp', $ids), [3, 4]);
+            $vistos[implode(',', $ids)] = true;
+        }
+        $this->assertGreaterThan(1, count($vistos));
+
+        // Un formato que no es de inspección ni de alturas no se baraja; la definición puede forzarlo.
+        $p = new \App\Models\Plantilla(['clave' => 'capacitacion', 'definicion' => []]);
+        $this->assertFalse($p->barajaPreguntas());
+        $p->definicion = ['barajar' => true];
+        $this->assertTrue($p->barajaPreguntas());
+        $this->assertTrue((new \App\Models\Plantilla(['clave' => 'ats', 'definicion' => []]))->barajaPreguntas());
+    }
+
     public function test_falla_sin_observacion_es_rechazada(): void
     {
         [, $user, , $moto] = $this->escenario();

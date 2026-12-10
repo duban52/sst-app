@@ -12,6 +12,7 @@ use App\Models\Trabajador;
 use App\Models\User;
 use App\Models\Vehiculo;
 use App\Support\Capacitaciones;
+use App\Support\ExcelRegistro;
 use App\Support\Exportar;
 use App\Support\Formato;
 use App\Support\Mensajes;
@@ -140,6 +141,7 @@ class RegistroController extends Controller
             'yo' => $request->user()->trabajador,
             'origen' => $origen,
             'actividades' => $this->actividades($plantilla->definicion),
+            'barajar' => $plantilla->barajaPreguntas(),
         ]);
     }
 
@@ -298,26 +300,14 @@ class RegistroController extends Controller
             ($registro->definicion['codigo'] ?? $registro->clave).' No '.$registro->id);
     }
 
+    /** El registro en Excel con la misma presentación del PDF (encabezado, secciones, firmas), listo para imprimir en carta. */
     public function excel(Request $request, Registro $registro)
     {
         $this->autorizarVer($request, $registro);
-        $nombres = Trabajador::withTrashed()->pluck('nombre', 'id');
-        $secciones = $registro->definicion['secciones'];
-        $filas = collect(Formato::campos($registro->definicion))->reject(fn ($c) => ! empty($c['calculado']) && ($registro->respuestas[$c['id']] ?? null) === null)
-            ->map(fn ($c) => [$secciones[$c['seccion']]['titulo'] ?? '', $c['label'], Formato::texto($c, $registro->respuestas, $nombres)]);
-        $firmas = $registro->firmas->map(fn ($f) => [$f->nombre, $f->cedula, $f->rol, $f->firmado_at, $f->hash]);
-        $titulo = $registro->titulo().' No '.$registro->id;
+        $registro->load(['firmas', 'user', 'vehiculo', 'aprobador', 'empresa']);
 
-        return Exportar::excel(($registro->definicion['codigo'] ?? $registro->clave).' No '.$registro->id, [
-            'Registro' => [['Dato', 'Valor'], [
-                ['Formato', $registro->titulo()], ['Código', $registro->definicion['codigo'] ?? ''], ['Versión', $registro->plantilla_version],
-                ['Registro No.', $registro->id], ['Diligenciado', $registro->diligenciado_at ?? $registro->created_at], ['Por', $registro->user->name],
-                ['Estado', Registro::ESTADOS[$registro->estado]], ['Resultado', $registro->resultado === 'no_apto' ? 'NO APTO' : 'APTO'],
-                ['Vehículo', $registro->vehiculo?->placa], ['Aprobado por', $registro->aprobador?->name], ['Huella SHA-256', $registro->hashContenido()],
-            ]],
-            'Respuestas' => [['Sección', 'Pregunta', 'Respuesta'], $filas->all()],
-            'Firmas' => [['Nombre', 'Cédula', 'Rol', 'Firmado', 'Huella firmada'], $firmas->all()],
-        ]);
+        return ExcelRegistro::descargar($registro, Trabajador::withTrashed()->pluck('nombre', 'id'),
+            ($registro->definicion['codigo'] ?? $registro->clave).' No '.$registro->id);
     }
 
     /** Todo el listado (con los filtros aplicados) en Excel o PDF; una hoja por formato. */
