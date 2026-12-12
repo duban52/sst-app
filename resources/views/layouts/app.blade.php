@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    @include('partials.sin-zoom')
     @php $empresaActual = \App\Models\Empresa::find(\App\Support\Tenant::id()); $paleta = ($empresaActual ?? new \App\Models\Empresa)->paleta(); @endphp
     <meta name="theme-color" content="{{ $paleta['600'] }}">
     <link rel="manifest" href="/manifest.webmanifest">
@@ -17,6 +17,11 @@
     @endif
 </head>
 <body class="min-h-screen bg-gray-50 text-gray-900 antialiased">
+@include('partials.splash', [
+    'splashLogo' => $empresaActual?->logo_path ? route('marca.logo', [$empresaActual, 'v' => $empresaActual->updated_at?->timestamp]) : '/icono.svg',
+    'splashNombre' => $empresaActual?->nombreVisible() ?? config('app.name'),
+    'splashColor' => $paleta['600'],
+])
 @php $u = auth()->user(); @endphp
 @if($empresaActual && $u->esRol('operativo', 'supervisor', 'admin_sst', 'gerencia'))
     @php
