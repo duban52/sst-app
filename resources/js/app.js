@@ -1,4 +1,5 @@
 import Alpine from 'alpinejs';
+import './validacion';
 
 // Panel de firma: dibujo con dedo o mouse en un canvas, se envía como PNG en un input oculto.
 Alpine.data('firma', (nombre = 'firma') => ({

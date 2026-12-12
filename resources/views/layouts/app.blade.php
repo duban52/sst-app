@@ -128,9 +128,14 @@
         @endif
     @endforeach
     @if($errors->any())
-        <div class="no-print mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200" role="alert">
+        {{-- Cada error lleva su campo: resources/js/validacion.js baja hasta él y lo marca. --}}
+        <div class="no-print mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200" role="alert" data-errores>
             <p class="font-semibold">Revisa los datos marcados:</p>
-            <ul class="ml-4 list-disc">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul>
+            <ul class="ml-4 list-disc">
+                @foreach($errors->messages() as $clave => $mensajes)
+                    @foreach($mensajes as $e)<li data-clave="{{ $clave }}" data-msg="{{ $e }}"><button type="button" class="text-left">{{ $e }}</button></li>@endforeach
+                @endforeach
+            </ul>
         </div>
     @endif
     @yield('contenido')
