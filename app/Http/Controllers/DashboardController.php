@@ -34,9 +34,9 @@ class DashboardController extends Controller
 
             $vencimientos = collect();
             foreach (Trabajador::where('activo', true)->get() as $t) {
-                foreach (Trabajador::DOCUMENTOS as $campo => $label) {
-                    if ($t->$campo && $t->$campo->lte($en30)) {
-                        $vencimientos->push(['quien' => $t->nombre, 'doc' => $label, 'fecha' => $t->$campo, 'url' => route('trabajadores.edit', $t)]);
+                foreach ($t->documentos() as $d) {
+                    if ($d['fecha'] && $d['fecha']->lte($en30)) {
+                        $vencimientos->push(['quien' => $t->nombre, 'doc' => $d['doc'], 'fecha' => $d['fecha'], 'url' => route('trabajadores.edit', $t)]);
                     }
                 }
             }

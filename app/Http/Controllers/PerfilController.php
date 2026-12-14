@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Bitacora;
+use App\Models\Trabajador;
 use App\Models\User;
 use App\Support\Confianza;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rules\Password;
 
 class PerfilController extends Controller
@@ -36,9 +38,8 @@ class PerfilController extends Controller
     /** Firma registrada: se dibuja una vez y luego se usa con un toque. */
     public function firma(Request $request)
     {
-        $yo = $request->user()->trabajador;
-        abort_unless($yo, 403, 'Tu usuario no está vinculado a un trabajador.');
         $request->validate(['firma' => 'required|string|starts_with:data:image/png;base64,|max:400000']);
+        $yo = $request->user()->trabajador ?? $this->vincularTrabajador($request);
         $png = base64_decode(substr($request->input('firma'), 22), true);
         abort_if($png === false || ! str_starts_with($png, "\x89PNG"), 422, 'La firma no es una imagen válida.');
 
@@ -48,6 +49,40 @@ class PerfilController extends Controller
         Bitacora::log('firma_registrada', $yo);
 
         return back()->with('ok', 'Firma registrada. Ya puedes firmar con un toque.');
+    }
+
+    /**
+     * La firma registrada es del trabajador. Un usuario sin trabajador (p. ej. el administrador SST creado junto con la
+     * empresa) se vincula aquí con su cédula: se usa el trabajador que ya exista con esa cédula o se crea uno.
+     */
+    private function vincularTrabajador(Request $request): Trabajador
+    {
+        $user = $request->user();
+        abort_unless($user->empresa_id, 403, 'Tu usuario no pertenece a una empresa: la firma registrada es para el personal de una empresa.');
+        $datos = $request->validate([
+            'cedula' => 'required|string|max:20',
+            'cargo' => 'nullable|string|max:100',
+        ], [], ['cedula' => 'cédula']);
+        $cedula = preg_replace('/\D/', '', $datos['cedula']);
+        if ($cedula === '') {
+            throw ValidationException::withMessages(['cedula' => 'Escribe tu número de cédula.']);
+        }
+
+        $t = Trabajador::withoutGlobalScope('empresa')->where('empresa_id', $user->empresa_id)->where('cedula', $cedula)->first();
+        if ($t && $t->user_id && $t->user_id !== $user->id) {
+            throw ValidationException::withMessages(['cedula' => 'Esa cédula ya está vinculada a otro usuario. Revísala o pide que la corrijan en Trabajadores.']);
+        }
+        $t ??= new Trabajador(['cedula' => $cedula, 'nombre' => $user->name, 'activo' => true]);
+        $t->empresa_id ??= $user->empresa_id;
+        if (! empty($datos['cargo']) && ! $t->cargo) {
+            $t->cargo = $datos['cargo'];
+        }
+        $t->user_id = $user->id;
+        $t->save();
+        $user->setRelation('trabajador', $t);
+        Bitacora::log('trabajador_vinculado', $t);
+
+        return $t;
     }
 
     public function verFirma(Request $request)

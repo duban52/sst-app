@@ -76,19 +76,26 @@ class TrabajadorController extends Controller
             'eps' => 'nullable|string|max:80',
             'afp' => 'nullable|string|max:80',
             'arl' => 'nullable|string|max:80',
-            'licencia_categoria' => 'nullable|string|max:5',
-            'licencia_vence' => 'nullable|date',
+            'licencias' => 'nullable|array|max:8',
+            'licencias.*.categoria' => ['required', 'distinct', Rule::in(array_keys(Trabajador::CATEGORIAS))],
+            'licencias.*.vence' => 'nullable|date',
             'alturas_certificado_vence' => 'nullable|date',
             'examen_medico_vence' => 'nullable|date',
+        ], [
+            'licencias.*.categoria.required' => 'Elige la categoría de la licencia.',
+            'licencias.*.categoria.distinct' => 'Esa categoría ya está en otra licencia.',
         ]);
+        $datos['licencias'] = array_values($datos['licencias'] ?? []);
         $datos['cedula'] = preg_replace('/\D/', '', $datos['cedula']);
         $datos['apto_alturas'] = $request->boolean('apto_alturas');
         $datos['activo'] = $request->boolean('activo');
 
         $acceso = null;
         if ($request->boolean('acceso')) {
+            // Un usuario de la empresa que aún no es trabajador (p. ej. el administrador SST creado con la empresa) se vincula.
+            $libre = $t?->user_id ? null : $this->usuarioSinTrabajador((string) $request->input('email'));
             $acceso = $request->validate([
-                'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($t?->user_id)],
+                'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($t?->user_id ?? $libre?->id)],
                 'rol' => ['required', Rule::in(array_keys($this->roles()))],
             ]);
         }
@@ -96,14 +103,22 @@ class TrabajadorController extends Controller
         return [$datos, $acceso];
     }
 
+    private function usuarioSinTrabajador(string $email): ?User
+    {
+        return $email === '' ? null : User::where('email', $email)->where('empresa_id', Tenant::id())->whereDoesntHave('trabajador')->first();
+    }
+
     /** Crea, actualiza o desactiva la cuenta de acceso ligada al trabajador. */
     private function sincronizarUsuario(Trabajador $t, ?array $acceso): void
     {
-        $user = $t->user;
+        $user = $t->user ?? $this->usuarioSinTrabajador($acceso['email'] ?? '');
         if (! $acceso) {
-            $user?->update(['activo' => false]);
+            $t->user?->update(['activo' => false]);
 
             return;
+        }
+        if ($user && ! $t->user_id) {
+            $t->user()->associate($user)->save();
         }
         $nuevo = ! $user;
         $user ??= new User(['password' => Str::random(40), 'empresa_id' => Tenant::id()]);

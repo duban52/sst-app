@@ -42,11 +42,19 @@
                     </div>
                 @endforeach
                 @if($yo)
-                    @php $f = $yo->licencia_vence; @endphp
-                    <div class="rounded-lg px-3 py-2 {{ !$f ? 'bg-gray-100' : ($f->endOfDay()->isPast() ? 'bg-red-100 text-red-800' : 'bg-green-50 text-green-800') }}">
-                        <dt class="text-xs">Licencia {{ $yo->licencia_categoria }}</dt>
-                        <dd class="font-semibold">{{ $f ? $f->format('d/m/Y') : 'Sin registrar' }}</dd>
-                    </div>
+                    @php $suyas = $yo->licenciasPara($vehiculo); @endphp
+                    @forelse($suyas as $l)
+                        @php $f = $l['vence']; @endphp
+                        <div class="rounded-lg px-3 py-2 {{ !$f ? 'bg-gray-100' : ($f->endOfDay()->isPast() ? 'bg-red-100 text-red-800' : 'bg-green-50 text-green-800') }}">
+                            <dt class="text-xs">Licencia {{ $l['categoria'] }}</dt>
+                            <dd class="font-semibold">{{ $f ? $f->format('d/m/Y') : 'Sin registrar' }}</dd>
+                        </div>
+                    @empty
+                        <div class="rounded-lg px-3 py-2 {{ $yo->licenciasLista() ? 'bg-red-100 text-red-800' : 'bg-gray-100' }}">
+                            <dt class="text-xs">Licencia</dt>
+                            <dd class="font-semibold">{{ $yo->licenciasLista() ? 'No habilita ('.$yo->licencia_categoria.')' : 'Sin registrar' }}</dd>
+                        </div>
+                    @endforelse
                 @endif
             </dl>
             <div>

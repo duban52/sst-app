@@ -50,7 +50,7 @@ class DatabaseSeeder extends Seeder
             $user = $rol ? User::create(['empresa_id' => $empresa->id, 'name' => $nombre, 'email' => $email, 'rol' => $rol, 'password' => $clave]) : null;
             $trab = new Trabajador([
                 'cedula' => $cedula, 'nombre' => $nombre, 'cargo' => $cargo, 'eps' => 'Sura EPS', 'afp' => 'Protección', 'arl' => 'SURA',
-                'licencia_categoria' => 'A2', 'licencia_vence' => now()->addYears(3)->toDateString(),
+                'licencias' => [['categoria' => 'A2', 'vence' => now()->addYears(3)->toDateString()], ['categoria' => 'B1', 'vence' => now()->addYears(8)->toDateString()]],
                 'examen_medico_vence' => now()->addMonths(8)->toDateString(),
                 'alturas_certificado_vence' => now()->addMonths(10)->toDateString(), 'activo' => true,
             ]);

@@ -44,16 +44,23 @@
         </form>
     </section>
 
-    @if($yo)
+    @if($yo || $user->empresa_id)
         <section class="card space-y-3">
             <h2 class="font-semibold">Mi firma registrada</h2>
-            <p class="text-sm text-gray-600">Dibújala una vez y luego firma tus preoperacionales y permisos con un toque.</p>
-            @if($yo->firma_path)
+            <p class="text-sm text-gray-600">Dibújala una vez y luego firma tus preoperacionales, permisos y aprobaciones con un toque.</p>
+            @if($yo?->firma_path)
                 <img src="{{ route('perfil.firma.ver') }}?{{ crc32($yo->firma_path . $yo->updated_at) }}" alt="Mi firma" class="h-24 rounded-lg bg-gray-50 ring-1 ring-gray-200">
             @endif
             <form method="POST" action="{{ route('perfil.firma') }}" x-data="firma" class="space-y-2">@csrf
+                @unless($yo)
+                    <p class="text-sm text-gray-600">Tu usuario aún no está vinculado a la lista de trabajadores. Escribe tu cédula para vincularlo: si ya estás en la lista, usamos ese registro; si no, te agregamos.</p>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        @include('partials.input', ['n' => 'cedula', 'l' => 'Cédula', 'v' => null, 't' => 'text', 'req' => true])
+                        @include('partials.input', ['n' => 'cargo', 'l' => 'Cargo (opcional)', 'v' => null, 't' => 'text'])
+                    </div>
+                @endunless
                 @include('partials.pad')
-                <button class="btn btn-primario w-full">{{ $yo->firma_path ? 'Reemplazar firma' : 'Guardar firma' }}</button>
+                <button class="btn btn-primario w-full">{{ $yo?->firma_path ? 'Reemplazar firma' : 'Guardar firma' }}</button>
             </form>
         </section>
     @endif

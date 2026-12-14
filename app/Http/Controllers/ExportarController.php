@@ -16,8 +16,8 @@ class ExportarController extends Controller
     public function trabajadores(string $formato)
     {
         $t = Trabajador::with('user')->orderByDesc('activo')->orderBy('nombre')->get();
-        $cols = ['Nombre', 'Cédula', 'Cargo', 'Teléfono', 'EPS', 'AFP', 'ARL', 'Licencia', 'Licencia vence', 'Cert. alturas vence', 'Examen médico vence', 'Apto alturas', 'Usuario', 'Rol', 'Activo'];
-        $filas = $t->map(fn ($x) => [$x->nombre, $x->cedula, $x->cargo, $x->telefono, $x->eps, $x->afp, $x->arl, $x->licencia_categoria, $x->licencia_vence,
+        $cols = ['Nombre', 'Cédula', 'Cargo', 'Teléfono', 'EPS', 'AFP', 'ARL', 'Licencias de conducción', 'Próximo vencimiento de licencia', 'Cert. alturas vence', 'Examen médico vence', 'Apto alturas', 'Usuario', 'Rol', 'Activo'];
+        $filas = $t->map(fn ($x) => [$x->nombre, $x->cedula, $x->cargo, $x->telefono, $x->eps, $x->afp, $x->arl, $x->licenciasTexto(), $x->licencia_vence,
             $x->alturas_certificado_vence, $x->examen_medico_vence, $x->apto_alturas, $x->user?->email, $x->user ? User::ROLES[$x->user->rol] : '', $x->activo])->all();
         if ($formato === 'pdf') { // el PDF carta no da para 15 columnas
             $elegir = fn ($f) => array_values(array_intersect_key($f, array_flip([0, 1, 2, 6, 8, 9, 10, 14])));

@@ -24,14 +24,32 @@
 
     <section class="card grid gap-3 sm:grid-cols-2">
         <h2 class="font-semibold sm:col-span-2">Documentos con vencimiento</h2>
-        <div>
-            <label class="etiqueta" for="i-licencia_categoria">Categoría de licencia</label>
-            <select id="i-licencia_categoria" name="licencia_categoria" class="campo">
-                <option value="">No conduce</option>
-                @foreach(['A1', 'A2', 'B1', 'B2', 'B3', 'C1', 'C2', 'C3'] as $c)<option @selected(old('licencia_categoria', $t->licencia_categoria) === $c)>{{ $c }}</option>@endforeach
-            </select>
+        @php
+            $licencias = old('licencias', array_map(fn ($l) => ['categoria' => $l['categoria'], 'vence' => $l['vence']?->format('Y-m-d')], $t->licenciasLista()));
+        @endphp
+        <div class="sm:col-span-2" x-data="{ licencias: @js(array_values((array) $licencias)) }">
+            <p class="etiqueta">Licencias de conducción</p>
+            <template x-for="(l, i) in licencias" :key="i">
+                <div class="mb-2 grid gap-2 rounded-lg bg-gray-50 p-3 ring-1 ring-gray-200 sm:grid-cols-2">
+                    <div>
+                        <label class="text-xs text-gray-500" :for="`lic-${i}-cat`">Categoría</label>
+                        <select :id="`lic-${i}-cat`" :name="`licencias[${i}][categoria]`" x-model="l.categoria" class="campo" required>
+                            <option value="">Elige la categoría</option>
+                            @foreach(\App\Models\Trabajador::CATEGORIAS as $c => $etiqueta)<option value="{{ $c }}">{{ $etiqueta }}</option>@endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-500" :for="`lic-${i}-vence`">Vence</label>
+                        <input type="date" :id="`lic-${i}-vence`" :name="`licencias[${i}][vence]`" x-model="l.vence" class="campo">
+                    </div>
+                    <button type="button" class="text-left text-sm text-red-600 sm:col-span-2" @click="licencias.splice(i, 1)">Quitar esta licencia</button>
+                </div>
+            </template>
+            <p class="mb-2 text-sm text-gray-500" x-show="!licencias.length">No conduce. Agrega una licencia por cada categoría que tenga.</p>
+            <button type="button" class="btn btn-sec w-full" @click="licencias.push({ categoria: '', vence: '' })">+ Agregar licencia</button>
+            <p class="mt-1 text-xs text-gray-500">Moto: A1 o A2. Carro y motocarro: B si es particular, C si es de servicio público. Cada categoría tiene su propio vencimiento.</p>
+            @foreach($errors->get('licencias*') as $mensajes)<p class="mt-1 text-sm text-red-700">{{ $mensajes[0] }}</p>@endforeach
         </div>
-        @include('partials.input', ['n' => 'licencia_vence', 'l' => 'Vencimiento de licencia', 'v' => $t->licencia_vence, 't' => 'date'])
         @include('partials.input', ['n' => 'examen_medico_vence', 'l' => 'Próximo examen médico ocupacional', 'v' => $t->examen_medico_vence, 't' => 'date'])
         @include('partials.input', ['n' => 'alturas_certificado_vence', 'l' => 'Vence certificado de alturas', 'v' => $t->alturas_certificado_vence, 't' => 'date'])
         <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="apto_alturas" value="1" class="h-5 w-5 rounded" @checked(old('apto_alturas', $t->apto_alturas))>

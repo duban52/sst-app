@@ -25,8 +25,8 @@ class AlertasVencimientos extends Command
             $items = collect();
             $trabajadores = Trabajador::withoutGlobalScopes()->where('empresa_id', $empresa->id)->where('activo', true)->with('user')->get();
             foreach ($trabajadores as $t) {
-                foreach (Trabajador::DOCUMENTOS as $campo => $label) {
-                    $items->push(...$this->aviso($t->$campo, $t->nombre, $label, $t->user));
+                foreach ($t->documentos() as $d) {
+                    $items->push(...$this->aviso($d['fecha'], $t->nombre, $d['doc'], $t->user));
                 }
             }
             foreach (Vehiculo::withoutGlobalScopes()->where('empresa_id', $empresa->id)->where('activo', true)->with('conductor.user')->get() as $v) {

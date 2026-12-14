@@ -204,11 +204,17 @@ class RegistroController extends Controller
                 $alertas[] = ['campo' => 'documentos', 'label' => $doc, 'valor' => 'Vencido', 'obs' => 'Fecha registrada vencida', 'critico' => true, 'falla' => true];
                 $noApto = true;
             }
-            foreach ($yo->vencidos() as $doc) {
-                if ($doc === 'Licencia de conducción') {
-                    $alertas[] = ['campo' => 'licencia', 'label' => $doc, 'valor' => 'Vencida', 'obs' => 'Licencia del conductor vencida', 'critico' => true, 'falla' => true];
-                    $noApto = true;
-                }
+            // Basta una licencia vigente de categoría que habilite para este vehículo (moto: A; carro o motocarro: B o C).
+            $suyas = $yo->licenciasPara($vehiculo);
+            $vigente = collect($suyas)->contains(fn ($l) => ! $l['vence'] || ! $l['vence']->endOfDay()->isPast());
+            if ($suyas && ! $vigente) {
+                $alertas[] = ['campo' => 'licencia', 'label' => Trabajador::etiquetaLicencia(collect($suyas)->pluck('categoria')->filter()->implode(', ')),
+                    'valor' => 'Vencida', 'obs' => 'Licencia del conductor vencida', 'critico' => true, 'falla' => true];
+                $noApto = true;
+            } elseif (! $suyas && $yo->licenciasLista()) {
+                $alertas[] = ['campo' => 'licencia', 'label' => 'Licencia de conducción', 'valor' => 'No habilita',
+                    'obs' => 'Sus licencias ('.$yo->licencia_categoria.') no habilitan para '.mb_strtolower(Vehiculo::TIPOS[$vehiculo->tipo]), 'critico' => true, 'falla' => true];
+                $noApto = true;
             }
         }
 
