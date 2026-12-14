@@ -22,12 +22,24 @@ class TrabajadorController extends Controller
             ->when($q, fn ($w) => $w->where(fn ($w) => $w->where('nombre', 'like', "%$q%")->orWhere('cedula', 'like', "%$q%")->orWhere('cargo', 'like', "%$q%")))
             ->orderByDesc('activo')->orderBy('nombre')->paginate(30)->withQueryString();
 
-        return view('trabajadores.index', compact('trabajadores', 'q'));
+        // Usuarios de la empresa sin ficha de trabajador (p. ej. el administrador SST creado antes junto con la empresa).
+        $sinFicha = User::where('empresa_id', Tenant::id())->where('rol', '!=', 'superadmin')->whereDoesntHave('trabajador')
+            ->when($q, fn ($w) => $w->where(fn ($w) => $w->where('name', 'like', "%$q%")->orWhere('email', 'like', "%$q%")))
+            ->orderBy('name')->get();
+
+        return view('trabajadores.index', compact('trabajadores', 'q', 'sinFicha'));
     }
 
-    public function create()
+    public function create(Request $request)
     {
-        return view('trabajadores.form', ['t' => new Trabajador(['activo' => true]), 'roles' => $this->roles()]);
+        $t = new Trabajador(['activo' => true]);
+        // "Completar ficha" de un usuario que aún no es trabajador: se precargan su nombre, correo y rol.
+        if ($u = User::where('empresa_id', Tenant::id())->whereDoesntHave('trabajador')->find($request->integer('usuario') ?: null)) {
+            $t->nombre = $u->name;
+            $t->setRelation('user', $u);
+        }
+
+        return view('trabajadores.form', ['t' => $t, 'roles' => $this->roles()]);
     }
 
     public function store(Request $request)

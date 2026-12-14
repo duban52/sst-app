@@ -122,9 +122,11 @@
     </section>
     @unless($empresa->exists)
         <div class="card grid gap-3 sm:grid-cols-2">
-            <p class="text-sm text-gray-600 sm:col-span-2">Administrador SST de la empresa. Recibirá un correo para crear su contraseña.</p>
+            <p class="text-sm text-gray-600 sm:col-span-2">Administrador SST de la empresa. Queda también en Trabajadores y usuarios, y recibirá un correo para crear su contraseña.</p>
             @include('partials.input', ['n' => 'admin_nombre', 'l' => 'Nombre', 'v' => null, 'req' => true])
             @include('partials.input', ['n' => 'admin_email', 'l' => 'Correo', 'v' => null, 't' => 'email', 'req' => true])
+            @include('partials.input', ['n' => 'admin_cedula', 'l' => 'Cédula', 'v' => null, 't' => 'number', 'req' => true])
+            @include('partials.input', ['n' => 'admin_cargo', 'l' => 'Cargo', 'v' => 'Administrador SST'])
         </div>
     @endunless
     <button class="btn btn-primario w-full">Guardar</button>

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Bitacora;
 use App\Models\Empresa;
+use App\Models\Trabajador;
 use App\Models\User;
 use App\Support\Cumplimiento;
 use Illuminate\Http\Request;
@@ -32,15 +33,22 @@ class EmpresaController extends Controller
         $admin = $request->validate([
             'admin_nombre' => 'required|string|max:120',
             'admin_email' => 'required|email|max:150|unique:users,email',
-        ]);
+            'admin_cedula' => 'required|string|max:20',
+            'admin_cargo' => 'nullable|string|max:100',
+        ], [], ['admin_nombre' => 'nombre del administrador', 'admin_email' => 'correo del administrador', 'admin_cedula' => 'cédula del administrador',
+            'admin_cargo' => 'cargo del administrador']);
+        $admin['admin_cedula'] = preg_replace('/\D/', '', $admin['admin_cedula']);
 
         $empresa = DB::transaction(function () use ($datos, $admin) {
             $empresa = Empresa::create($datos);
             $this->guardarLogo(request(), $empresa);
-            User::create([
+            $user = User::create([
                 'empresa_id' => $empresa->id, 'name' => $admin['admin_nombre'], 'email' => $admin['admin_email'],
                 'rol' => 'admin_sst', 'password' => Str::random(40),
             ]);
+            // El administrador SST también es trabajador: así sale en "Trabajadores y usuarios", registra su firma y puede firmar formatos.
+            (new Trabajador(['cedula' => $admin['admin_cedula'], 'nombre' => $admin['admin_nombre'], 'cargo' => ($admin['admin_cargo'] ?? null) ?: 'Administrador SST', 'activo' => true]))
+                ->forceFill(['empresa_id' => $empresa->id, 'user_id' => $user->id])->save();
 
             return $empresa;
         });

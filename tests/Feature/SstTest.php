@@ -221,11 +221,14 @@ class SstTest extends TestCase
         $super = User::create(['name' => 'Super', 'email' => 's@x.test', 'rol' => 'superadmin', 'password' => 'Clave.12345'])->fresh();
         $this->actingAs($super)->get('/')->assertRedirect(route('empresas.index'));
         $this->actingAs($super)->post(route('empresas.store'), [
-            'nombre' => 'Nueva', 'nit' => '123', 'clase_riesgo' => 3, 'activo' => 1, 'admin_nombre' => 'Admin', 'admin_email' => 'a@x.test',
+            'nombre' => 'Nueva', 'nit' => '123', 'clase_riesgo' => 3, 'activo' => 1, 'admin_nombre' => 'Admin', 'admin_email' => 'a@x.test', 'admin_cedula' => '1.234.567',
         ])->assertRedirect(route('empresas.index'));
         $empresa = Empresa::where('nit', '123')->firstOrFail();
         $this->assertSame(count(PlantillasBase::todas()), $empresa->plantillas()->withoutGlobalScopes()->count());
         Notification::assertSentTo(User::where('email', 'a@x.test')->first(), RestablecerClave::class);
+        // El administrador SST queda también como trabajador de la empresa.
+        $t = User::where('email', 'a@x.test')->first()->trabajador()->withoutGlobalScopes()->first();
+        $this->assertSame(['1234567', 'Admin', $empresa->id], [$t->cedula, $t->nombre, $t->empresa_id]);
     }
 
     /** Otra persona (usuario + trabajador) en la misma empresa. */

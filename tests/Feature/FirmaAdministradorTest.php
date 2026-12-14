@@ -75,4 +75,18 @@ class FirmaAdministradorTest extends TestCase
         $this->assertSame('999', $admin->fresh()->trabajador->cedula);
         $this->assertSame(1, User::count());
     }
+
+    public function test_trabajadores_lista_usuarios_sin_ficha_y_precarga_el_formulario(): void
+    {
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->get(route('trabajadores.index'))->assertOk()
+            ->assertSee('Usuarios sin ficha de trabajador')->assertSee('ana@x.test')->assertSee(route('trabajadores.create', ['usuario' => $admin->id]), false);
+        $this->actingAs($admin)->get(route('trabajadores.create', ['usuario' => $admin->id]))->assertOk()
+            ->assertSee('value="Ana Admin"', false)->assertSee('value="ana@x.test"', false);
+
+        $this->actingAs($admin);
+        Trabajador::create(['cedula' => '1', 'nombre' => 'Ana Admin'])->forceFill(['user_id' => $admin->id])->save();
+        $this->get(route('trabajadores.index'))->assertOk()->assertDontSee('Usuarios sin ficha de trabajador');
+    }
 }
