@@ -11,9 +11,11 @@ use App\Http\Controllers\EventoController;
 use App\Http\Controllers\ExamenController;
 use App\Http\Controllers\ExportarController;
 use App\Http\Controllers\FormacionController;
+use App\Http\Controllers\HoraExtraController;
 use App\Http\Controllers\IndicadorController;
 use App\Http\Controllers\MatrizController;
 use App\Http\Controllers\MensajeController;
+use App\Http\Controllers\NominaController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\PesvController;
 use App\Http\Controllers\PlantillaController;
@@ -169,6 +171,19 @@ Route::middleware('auth')->group(function () {
         Route::middleware('rol:gerencia,admin_sst,supervisor,auditor,gestion_humana')->group(function () {
             Route::get('reportes/{reporte}/exportar/{formato}', [ReporteController::class, 'exportar'])->whereIn('reporte', array_keys(ReporteController::REPORTES))->middleware('throttle:20,1')->name('reportes.exportar');
             Route::get('reportes/{reporte?}', [ReporteController::class, 'index'])->whereIn('reporte', array_keys(ReporteController::REPORTES))->name('reportes.index');
+        });
+
+        // Horas extra y novedades de nómina: registran y aprueban todos los perfiles menos el operativo; el auditor consulta.
+        Route::middleware('rol:gerencia,admin_sst,supervisor,gestion_humana')->group(function () {
+            Route::post('horas-extra/aprobar', [HoraExtraController::class, 'aprobar'])->name('horas-extra.aprobar');
+            Route::post('horas-extra/{horaExtra}/rechazar', [HoraExtraController::class, 'rechazar'])->name('horas-extra.rechazar');
+            Route::post('horas-extra/{horaExtra}/reabrir', [HoraExtraController::class, 'reabrir'])->name('horas-extra.reabrir');
+            Route::resource('horas-extra', HoraExtraController::class)->except(['index', 'show'])->parameters(['horas-extra' => 'horaExtra']);
+        });
+        Route::middleware('rol:gerencia,admin_sst,supervisor,gestion_humana,auditor')->group(function () {
+            Route::get('horas-extra', [HoraExtraController::class, 'index'])->name('horas-extra.index');
+            Route::get('nomina', [NominaController::class, 'index'])->name('nomina.index');
+            Route::get('nomina/exportar/{formato}', [NominaController::class, 'exportar'])->middleware('throttle:20,1')->name('nomina.exportar');
         });
 
         Route::get('listado/{lista}', [RegistroController::class, 'index'])->name('registros.index');

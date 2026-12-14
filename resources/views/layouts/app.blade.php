@@ -75,6 +75,10 @@
                 @if($u->esRol('gerencia', 'admin_sst', 'supervisor', 'auditor', 'gestion_humana'))
                     <a class="block rounded-lg px-3 py-2 font-semibold hover:bg-gray-100" href="{{ route('reportes.index') }}">Reportes de cumplimiento</a>
                 @endif
+                @if($u->esRol('gerencia', 'admin_sst', 'supervisor', 'gestion_humana', 'auditor'))
+                    <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('horas-extra.index') }}">Horas extra</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('nomina.index') }}">Novedades de nómina</a>
+                @endif
                 <a class="block rounded-lg px-3 py-2 font-semibold text-red-700 hover:bg-red-50" href="{{ route('eventos.create') }}">Reportar un peligro, incidente o accidente</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('guias') }}">Guías: colores, emergencias y convivencia</a>
                 <a class="block rounded-lg px-3 py-2 hover:bg-gray-100" href="{{ route('eventos.index') }}">Incidentes y accidentes</a>
